@@ -43,8 +43,11 @@ Requisitos: Paper (ou fork, como Purpur) 1.21.x com Java 21, e uma conta na Rivo
    de compras feitas na loja web). A cada consulta o plugin diz quem está online e com quantos espaços
    livres, e a Rivoo só devolve o que dá para executar agora: comando esperando jogador offline ou
    inventário cheio não segura os outros.
-4. Cada comando volta para a Rivoo como ok ou falhou (comando desconhecido, exceção). Falhou: o pedido
-   mostra "Entrega falhou" com o motivo e o painel tenta de novo só nesse servidor.
+4. Cada comando volta para a Rivoo como ok ou falhou, com o que o servidor respondeu (o painel mostra a
+   resposta no pedido). Falha é comando desconhecido, exceção, erro em vermelho de um comando do Minecraft
+   ou uma resposta de plugin que é claramente erro ("Error: Player not found.", "Usage: …", "não encontrado").
+   Falhou: o pedido mostra "Entrega falhou" com o motivo e o painel tenta de novo só nesse servidor. A
+   resposta de plugin que chega depois do comando (em outra thread, como no LuckPerms) não é lida.
 5. Reiniciar o servidor não perde nada: Pix abertos e o QR do mapa continuam valendo, a fila fica na Rivoo
    e os resultados ainda sem ack ficam em `plugins/Rivoo/acks.json` (um comando não roda duas vezes).
 6. Chave revogada ou servidor reconectado no painel: o plugin mostra um código de pareamento novo sozinho.

@@ -314,13 +314,13 @@ public final class DeliveryEngine {
      */
     private AckResult execute(CommandRun run) {
         try {
-            String error = commands.run(run.command());
-            if (error == null) {
+            CommandRunner.Outcome out = commands.run(run.command());
+            if (out == null || out.error() == null) {
                 log.info("Comando executado: " + run.id() + " " + run.command());
-                return AckResult.ok(run.id());
+                return AckResult.ok(run.id(), out == null ? null : out.output());
             }
-            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + error);
-            return AckResult.failed(run.id(), error);
+            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
+            return AckResult.failed(run.id(), out.error(), out.output());
         } catch (RuntimeException e) {
             log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + e);
             return AckResult.failed(run.id(), e.getClass().getSimpleName() + ": " + e.getMessage());
