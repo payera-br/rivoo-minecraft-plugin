@@ -406,6 +406,9 @@ public final class DeliveryEngine {
                     if ("PAID".equals(order.status())) {
                         log.info("Pedido gratuito: " + order.id() + " (" + playerName + ", " + sku + ")");
                         outcome = new BuyResult.Free(sold);
+                    } else if (order.checkoutUrl() != null && !"CANCELED".equals(order.status()) && !"EXPIRED".equals(order.status())) {
+                        log.info("Pedido sem Pix, pago no site: " + order.id() + " (" + playerName + ", " + sku + ")");
+                        outcome = new BuyResult.PayOnSite(sold, order.checkoutUrl());
                     } else {
                         log.warning("Pedido " + order.id() + " sem Pix (status " + order.status() + ")");
                         outcome = new BuyResult.Failed(CREATE_FAILED);

@@ -89,6 +89,18 @@ public final class PaperPurchaseView implements PurchaseView {
         hud.hideBar(null, p.chargeId);
     }
 
+    /** Loja sem Pix agora: o link do checkout no chat; a entrega chega pela fila quando o pagamento cair. */
+    public void payOnSite(Player player, Product product, String url) {
+        player.sendMessage(Component.text()
+                .append(Component.text(product.name() + " - " + Money.format(product.price()) + ". ", NamedTextColor.AQUA))
+                .append(Component.text("[Pagar no site]", NamedTextColor.YELLOW, TextDecoration.BOLD)
+                        .clickEvent(ClickEvent.openUrl(url))
+                        .hoverEvent(HoverEvent.showText(Component.text(url))))
+                .build());
+        player.sendMessage(Component.text("Esta loja não está recebendo Pix no jogo agora. Pague pelo link; "
+                + "o item chega aqui assim que o pagamento for confirmado.", NamedTextColor.GRAY));
+    }
+
     public void listProducts(Player player, Catalog catalog) {
         if (catalog.all().isEmpty()) {
             player.sendMessage(Component.text("Nenhum produto à venda ainda.", NamedTextColor.GRAY));

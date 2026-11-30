@@ -36,7 +36,9 @@ Requisitos: Paper (ou fork, como Purpur) 1.21.x com Java 21, e uma conta na Rivo
 1. `/comprar vip` cria o pedido na Rivoo (`POST /v1/agent/orders`). Preço, regras e descontos vêm sempre
    do painel, nunca do servidor.
 2. O jogador recebe o "Pergaminho de Pix": um mapa com o QR que só ele vê e que não sai do inventário, mais
-   `[Copiar Pix]` e `[Abrir checkout]` no chat.
+   `[Copiar Pix]` e `[Abrir checkout]` no chat. Se a loja não estiver recebendo Pix agora (a Stripe dela sem Pix
+   ativo), o jogador recebe `[Pagar no site]`: paga no checkout com o que a loja aceita (cartão) e o item chega pela
+   mesma fila.
 3. Pagou: o mapa some e o plugin executa os comandos que a Rivoo coloca na fila do servidor (inclusive os
    de compras feitas na loja web). A cada consulta o plugin diz quem está online e com quantos espaços
    livres, e a Rivoo só devolve o que dá para executar agora: comando esperando jogador offline ou

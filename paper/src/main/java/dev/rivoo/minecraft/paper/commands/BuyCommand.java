@@ -102,13 +102,14 @@ public final class BuyCommand implements TabExecutor {
         engine.buy(id, player.getName(), sku, giftTo).thenAccept(result -> {
             Player online = Bukkit.getPlayer(id);
             if (online == null) return;
-            if (to != null && (result instanceof BuyResult.Created || result instanceof BuyResult.Free)) {
+            if (to != null && (result instanceof BuyResult.Created || result instanceof BuyResult.Free || result instanceof BuyResult.PayOnSite)) {
                 online.sendMessage(Component.text("Presente para " + to + ": " + product.name(), NamedTextColor.LIGHT_PURPLE));
             }
             switch (result) {
                 case BuyResult.Created c -> view.created(online, c.purchase(), c.product(), c.superseded());
                 case BuyResult.AlreadyPending a -> view.reshown(online, a.purchase(), a.product());
                 case BuyResult.Free f -> view.free(online, f.product());
+                case BuyResult.PayOnSite s -> view.payOnSite(online, s.product(), s.checkoutUrl());
                 case BuyResult.UnknownProduct u -> showProducts(online);
                 case BuyResult.Failed f -> online.sendMessage(Component.text(f.message(), NamedTextColor.RED));
             }

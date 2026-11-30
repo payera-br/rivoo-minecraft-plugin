@@ -34,7 +34,7 @@ class DeliveryAcksTest {
     @TempDir Path dir;
 
     /** Fake API: the queue is whatever the test puts in {@code queue}; acks are recorded. */
-    static final class FakeApi implements RivooApi {
+    static class FakeApi implements RivooApi {
         List<CommandRun> queue = List.of();
         final List<List<String>> acked = new ArrayList<>();
         final List<String> calls = new ArrayList<>();
