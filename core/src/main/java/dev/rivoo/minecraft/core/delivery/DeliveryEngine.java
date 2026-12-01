@@ -29,6 +29,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
@@ -96,7 +97,7 @@ public final class DeliveryEngine {
         track(scheduler.repeatSync(this::refreshOnline, Duration.ofSeconds(1)));
         scheduler.async(this::flushStoredAcks);
         poller = new CommandPoller(api, config.commandWaitSeconds(), scheduler, () -> online, this::runCommands,
-                this::forgetAcked, this::warnSlots, log, clock, this::markRevoked, this::flushStoredAcks);
+                this::settle, this::forgetAcked, this::warnSlots, log, clock, this::markRevoked, this::flushStoredAcks);
         track(scheduler.repeatAsync(poller, config.commandInterval()));
         OrderPoller orders = new OrderPoller(api, store,
                 p -> scheduler.sync(() -> confirmPaid(p)),
@@ -221,6 +222,16 @@ public final class DeliveryEngine {
         });
     }
 
+    /**
+     * Thread do jogo, quando um jogador entra: a fila é consultada de novo na hora com ele na lista, para
+     * o que espera por ele chegar em segundos (não quando a consulta aberta vencer).
+     */
+    public void playerJoined() {
+        refreshOnline();
+        CommandPoller p = poller;
+        if (p != null && !stopped && !revoked.get()) p.kick();
+    }
+
     /** Thread do jogo. */
     void refreshOnline() {
         try {
@@ -273,7 +284,10 @@ public final class DeliveryEngine {
         boolean canExecute = acks.healthy() || acks.retrySave();
         boolean reported = false;
         // One "arrived" message per (player, product) in a batch, even when the item runs several commands.
-        Set<String> announced = new java.util.HashSet<>();
+        Set<String> announced = ConcurrentHashMap.newKeySet();
+        // Plugins with a command in this batch whose answer comes later: their next command waits.
+        Set<String> answering = new java.util.HashSet<>();
+        boolean deferred = false;
         for (CommandRun run : runs) {
             Optional<AckResult> done = acks.get(run.id());
             if (done.isPresent()) { // executado antes, mas o ack não chegou
@@ -297,14 +311,25 @@ public final class DeliveryEngine {
                     continue; // sem ack: volta na próxima consulta
                 }
             }
-            AckResult result = execute(run);
-            if (result.ok() && run.product() != null && player != null
-                    && announced.add(player + "|" + run.product())) {
-                players.message(player, "§aSeu " + run.product() + " chegou!");
+            String replier = commands.replier(run.command());
+            if (replier != null && answering.contains(replier)) {
+                deferred = true; // sem ack: vem na próxima consulta, logo depois deste ack
+                continue;
+            }
+            CommandRunner.Outcome out = execute(run);
+            AckResult result = ackOf(run, out);
+            if (out.late() != null) {
+                // Rodou; o resultado final (e o "chegou!") espera a resposta do plugin, antes do ack.
+                if (replier != null) answering.add(replier);
+                late.put(run.id(), new Late(run, player, announced, out.late()));
+            } else if (result.ok()) {
+                announce(player, run.product(), announced);
             }
             ackable.add(result); // it ran, so it is acked even if it could not be stored
             if (!acks.put(result)) canExecute = false; // the rest of the batch stays queued
         }
+        CommandPoller p = poller;
+        if (deferred && p != null) p.again();
         return ackable;
     }
 
@@ -312,19 +337,69 @@ public final class DeliveryEngine {
      * Falha não se resolve repetindo sozinha: vai para a Rivoo como falha (o pedido mostra "Entrega
      * falhou" e o painel tenta de novo) e a fila segue.
      */
-    private AckResult execute(CommandRun run) {
+    private CommandRunner.Outcome execute(CommandRun run) {
         try {
             CommandRunner.Outcome out = commands.run(run.command());
-            if (out == null || out.error() == null) {
-                log.info("Comando executado: " + run.id() + " " + run.command());
-                return AckResult.ok(run.id(), out == null ? null : out.output());
-            }
-            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
-            return AckResult.failed(run.id(), out.error(), out.output());
+            if (out == null) out = CommandRunner.Outcome.ok(null);
+            if (out.error() == null) log.info("Comando executado: " + run.id() + " " + run.command());
+            else log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
+            return out;
         } catch (RuntimeException e) {
             log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + e);
-            return AckResult.failed(run.id(), e.getClass().getSimpleName() + ": " + e.getMessage());
+            return CommandRunner.Outcome.failed(e.getClass().getSimpleName() + ": " + e.getMessage(), null);
         }
+    }
+
+    private static AckResult ackOf(CommandRun run, CommandRunner.Outcome out) {
+        return out.error() == null ? AckResult.ok(run.id(), out.output()) : AckResult.failed(run.id(), out.error(), out.output());
+    }
+
+    /** Thread do jogo. "Seu X chegou!", uma vez por (jogador, produto) no lote. */
+    private void announce(UUID player, String product, Set<String> announced) {
+        if (product == null || player == null || !announced.add(player + "|" + product)) return;
+        players.message(player, "§aSeu " + product + " chegou!");
+    }
+
+    /** Quanto o ack de um lote espera, no máximo, pelas respostas tardias. */
+    static final Duration LATE_MAX = Duration.ofSeconds(5);
+
+    /** Um comando que rodou e cujo plugin ainda vai responder. */
+    private record Late(CommandRun run, UUID player, Set<String> announced, CompletableFuture<CommandRunner.Outcome> outcome) {}
+
+    private final Map<String, Late> late = new ConcurrentHashMap<>();
+
+    /**
+     * Thread assíncrona, antes do ack. Troca o resultado provisório dos comandos com resposta tardia
+     * pelo final (esperando até {@link #LATE_MAX} pelo lote todo) e o grava em acks.json. Sem resposta a
+     * tempo, vale o provisório: o comando rodou.
+     */
+    List<AckResult> settle(List<AckResult> ackable) {
+        if (late.isEmpty()) return ackable;
+        long deadline = System.nanoTime() + LATE_MAX.toNanos();
+        List<AckResult> out = new ArrayList<>(ackable.size());
+        for (AckResult r : ackable) {
+            Late l = late.remove(r.id());
+            if (l == null) {
+                out.add(r);
+                continue;
+            }
+            AckResult result = r;
+            try {
+                CommandRunner.Outcome o = l.outcome().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (o != null) result = ackOf(l.run(), o);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                log.fine("Sem resposta do plugin a tempo para " + r.id() + "; vale o resultado de quando rodou");
+            }
+            if (result != r) {
+                acks.put(result);
+                if (!result.ok()) log.warning("Comando falhou (" + r.id() + ", " + l.run().command() + "): " + result.error());
+            }
+            if (result.ok()) scheduler.sync(() -> announce(l.player(), l.run().product(), l.announced()));
+            out.add(result);
+        }
+        return out;
     }
 
     void forgetAcked(List<String> runIds) {

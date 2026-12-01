@@ -38,6 +38,10 @@ public final class RivooClient implements RivooApi, PairingApi {
     private final String baseUrl;
     private final String apiKey;
     private final String pluginVersion;
+    /** A consulta da fila aberta agora, para {@link #interruptPoll()}. */
+    private volatile java.util.concurrent.CompletableFuture<HttpResponse<String>> openPoll;
+    /** A consulta que {@link #interruptPoll()} encerrou (o HttpClient a falha com IOException, não só cancela). */
+    private volatile java.util.concurrent.CompletableFuture<HttpResponse<String>> interrupted;
 
     public RivooClient(String baseUrl, String apiKey) {
         this(baseUrl, apiKey, null);
@@ -176,10 +180,26 @@ public final class RivooClient implements RivooApi, PairingApi {
         }
         body.add("players", players);
         // Long-poll: a requisição pode ficar aberta waitSeconds; o timeout tem que passar disso.
-        JsonObject page = send(post("/v1/agent/commands", body)
+        HttpRequest req = post("/v1/agent/commands", body)
                 .header("Authorization", "Bearer " + apiKey)
                 .timeout(TIMEOUT.plusSeconds(waitSeconds))
-                .build());
+                .build();
+        var call = http.sendAsync(req, HttpResponse.BodyHandlers.ofString());
+        openPoll = call;
+        HttpResponse<String> res;
+        try {
+            res = call.get();
+        } catch (java.util.concurrent.CancellationException e) {
+            return new CommandPage(List.of(), false, List.of()); // interrompida: a próxima vai na hora
+        } catch (java.util.concurrent.ExecutionException e) {
+            if (interrupted == call || call.isCancelled()) return new CommandPage(List.of(), false, List.of());
+            Throwable cause = e.getCause();
+            if (cause instanceof IOException io) throw io;
+            throw new IOException(cause == null ? e.toString() : cause.toString(), cause);
+        } finally {
+            if (openPoll == call) openPoll = null;
+        }
+        JsonObject page = parse(res);
         List<CommandRun> runs = new ArrayList<>();
         for (JsonElement el : page.getAsJsonArray("data")) {
             JsonObject o = el.getAsJsonObject();
@@ -269,8 +289,19 @@ public final class RivooClient implements RivooApi, PairingApi {
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
     }
 
+    @Override
+    public void interruptPoll() {
+        var call = openPoll;
+        if (call == null) return;
+        interrupted = call;
+        call.cancel(true);
+    }
+
     private JsonObject send(HttpRequest req) throws IOException, InterruptedException {
-        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString());
+        return parse(http.send(req, HttpResponse.BodyHandlers.ofString()));
+    }
+
+    private static JsonObject parse(HttpResponse<String> res) throws IOException {
         if (res.statusCode() / 100 != 2) {
             long retryAfter = res.headers().firstValue("retry-after").map(RivooClient::parseLongOrZero).orElse(0L);
             throw new ApiException(res.statusCode(), res.body(), retryAfter);

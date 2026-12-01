@@ -41,6 +41,13 @@ public interface RivooApi {
     CommandPage pollCommands(int waitSeconds, int limit, List<OnlinePlayer> online) throws IOException, InterruptedException;
 
     /**
+     * Encerra a consulta da fila aberta agora (long-poll), que volta vazia: a lista de quem está online
+     * que ela levou ficou velha (alguém entrou). A próxima consulta leva a lista nova.
+     */
+    default void interruptPoll() {
+    }
+
+    /**
      * {@code GET /v1/agent/pending}: compras do jogador que ainda esperam entrega neste servidor.
      * APIs antigas sem a rota: lista vazia.
      */

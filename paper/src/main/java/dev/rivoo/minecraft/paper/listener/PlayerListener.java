@@ -45,6 +45,10 @@ public final class PlayerListener implements Listener {
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         Player joined = event.getPlayer();
+        // No tick seguinte (ele já na lista de online): a fila é consultada na hora, com ele.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (joined.isOnline()) holder.engine().ifPresent(e -> e.playerJoined());
+        });
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!joined.isOnline()) return;
             guard.sweep(joined);
