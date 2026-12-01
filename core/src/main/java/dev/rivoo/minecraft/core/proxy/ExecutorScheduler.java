@@ -48,10 +48,20 @@ public final class ExecutorScheduler implements Scheduler {
         return () -> f.cancel(false);
     }
 
+    /**
+     * Para os timers e deixa terminar o que já está rodando (até 5 s) sem interromper: uma interrupção
+     * no meio da gravação do acks.json faria um comando já executado rodar de novo depois.
+     */
     public void shutdown() {
         timers.shutdownNow();
-        main.shutdownNow();
-        pool.shutdownNow();
+        main.shutdown();
+        pool.shutdown();
+        try {
+            main.awaitTermination(5, TimeUnit.SECONDS);
+            pool.awaitTermination(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Uma exceção não pode matar o agendamento repetido. */

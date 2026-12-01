@@ -37,7 +37,7 @@ a compatível (módulo `bukkit`), que só usa o que a versão tem (o botão "Cop
 também tem `bungee.yml` e `velocity-plugin.json`.
 
 **Rede com proxy:** instale nos servidores onde comandos de item, kit e dinheiro rodam, e no proxy para comandos que
-valem para a rede toda (por exemplo o LuckPerms do proxy). Cada um é pareado e vira um servidor no painel; no
+valem para a rede toda (por exemplo o LuckPerms do proxy: `lpv` no Velocity, `lpb` no BungeeCord). Cada um é pareado e vira um servidor no painel; no
 proxy, "online" é estar em qualquer servidor da rede e o espaço no inventário não segura a entrega.
 
 ### Comandos
