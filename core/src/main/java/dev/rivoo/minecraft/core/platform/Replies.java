@@ -16,10 +16,12 @@ public final class Replies {
     private static final Pattern COLOR = Pattern.compile("(?i)§[0-9a-fk-orx]|\u001B\\[[0-9;]*m");
     /**
      * Erro em vermelho no começo da linha: código legado (§c, §4) ou a cor ANSI em que o console do
-     * servidor converte esses códigos (31/91, às vezes com negrito antes ou depois).
+     * servidor converte esses códigos: 31/91 (às vezes com negrito antes ou depois) ou, nos consoles com
+     * cor de 24 bits (Paper 1.16+), o RGB exato do §c (255,85,85) e do §4 (170,0,0).
      */
     private static final Pattern RED_START = Pattern.compile(
-            "^(?:(?:§[lnmok])*§[c4]|(?:\u001B\\[[0-9;]*m)*\u001B\\[(?:[0-9]+;)*(?:31|91)(?:;[0-9]+)*m)", Pattern.CASE_INSENSITIVE);
+            "^(?:(?:§[lnmok])*§[c4]|(?:\u001B\\[[0-9;]*m)*\u001B\\[(?:(?![0-9;]*38;2;)(?:[0-9]+;)*(?:31|91)(?:;[0-9]+)*|(?:[0-9]+;)*38;2;(?:255;85;85|170;0;0)(?:;[0-9]+)*)m)",
+            Pattern.CASE_INSENSITIVE);
     private static final List<String> STARTS = J8.list("error", "erro:", "erro ", "[error]", "usage:", "uso:", "unknown or incomplete command");
     private static final List<String> HAS = J8.list(
             "player not found", "user not found", "could not be found", "unknown player", "no player was found",
