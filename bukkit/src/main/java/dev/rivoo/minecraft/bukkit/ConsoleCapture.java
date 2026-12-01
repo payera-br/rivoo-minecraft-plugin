@@ -51,6 +51,8 @@ final class ConsoleCapture {
     /** O log do servidor é assíncrono: a resposta é lida pela thread e pela hora de cada linha. */
     final boolean async;
     private final List<Span> spans = new CopyOnWriteArrayList<>();
+    /** Fim da última janela (thread do jogo): a próxima começa no milissegundo seguinte. */
+    private long lastTo;
     /** Quanto esperar o log assíncrono entregar as linhas de um comando. */
     static final long DRAIN_MS = 250;
 
@@ -110,12 +112,21 @@ final class ConsoleCapture {
     /** Roda e devolve o resultado com as linhas que o console recebeu nesse meio-tempo. */
     <T> Captured<T> during(Supplier<T> run) {
         if (async) {
-            Span span = new Span(Thread.currentThread().getName(), System.currentTimeMillis());
+            // Janelas nunca no mesmo milissegundo: um comando leva menos de 1 ms, e a linha de erro de um
+            // não pode cair na janela do vizinho (falha falsa → reenvio → o give rodaria duas vezes).
+            long from = System.currentTimeMillis();
+            while (from <= lastTo) {
+                Thread.yield();
+                from = System.currentTimeMillis();
+            }
+            Span span = new Span(Thread.currentThread().getName(), from);
             spans.add(span);
             try {
                 return new Captured<>(run.get(), span.got, span);
             } finally {
-                span.to = System.currentTimeMillis();
+                long to = System.currentTimeMillis();
+                span.to = to;
+                lastTo = to;
             }
         }
         List<String> got = new ArrayList<>();

@@ -27,8 +27,9 @@ public final class Platform {
     }
 
     /**
-     * O Paper novo (Adventure no jogador e o remetente que devolve a resposta dos comandos do jogo, do
-     * 1.20.5 em diante) em Java 21: a implementação completa do módulo paper. O resto usa a deste módulo.
+     * O Paper novo em Java 21, com tudo o que a implementação do módulo paper usa (Adventure no jogador,
+     * o remetente que devolve a resposta dos comandos do jogo, os nomes novos de partícula e os
+     * agendadores de região): a implementação completa. O resto usa a deste módulo.
      */
     public static boolean modernPaper() {
         if (java() < 21) return false;
@@ -40,6 +41,8 @@ public final class Platform {
             // 1.20.5+: o que a implementação do Paper usa (brilho no mapa, partículas com os nomes novos).
             Class.forName("org.bukkit.inventory.meta.ItemMeta").getMethod("setEnchantmentGlintOverride", Boolean.class);
             Class.forName("org.bukkit.Particle").getField("HAPPY_VILLAGER");
+            // Os agendadores de região como a implementação do Paper os usa (não há no 1.20.6).
+            Bukkit.class.getMethod("isGlobalTickThread");
             return true;
         } catch (ReflectiveOperationException | LinkageError e) {
             return false;
