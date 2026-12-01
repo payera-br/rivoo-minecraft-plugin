@@ -7,15 +7,19 @@ arquivo nenhum. Cada release publica o mesmo jar nas duas lojas (`.github/workfl
 ## Configurar (uma vez)
 
 1. **Modrinth**: crie o projeto `rivoo` (tipo Plugin) em modrinth.com, com o texto abaixo, licença do repositório
-   e o link do código. Gere um token em *Settings → PATs* com `Create versions` e `Read versions`.
+   e o link do código. Gere um token em *Settings → PATs* com `Read projects`, `Create versions` e `Read versions`.
 2. **Hangar**: crie o projeto `Rivoo` em hangar.papermc.io (categoria *Economy*), com o texto abaixo. Gere uma
    chave em *Settings → API Keys* com `create_version`.
 3. No GitHub do plugin, *Settings → Secrets and variables → Actions*:
    - segredos `MODRINTH_TOKEN` e `HANGAR_API_KEY`;
    - variáveis `MODRINTH_PROJECT` e `HANGAR_PROJECT` só se o slug for outro.
-4. Publique a release atual: *Actions → Lojas de plugins → Run workflow*, tag `v1.5.0`. As próximas saem sozinhas.
+4. **SpigotMC** (manual, sem API de upload): crie o recurso em spigotmc.org com o mesmo texto e o link de download
+   `https://github.com/payera-br/rivoo-minecraft-plugin/releases/latest/download/rivoo-minecraft.jar` (recurso
+   externo). Como o link é sempre o da versão mais nova, só precisa atualizar o texto da versão quando quiser.
+5. Publique a release atual: *Actions → Lojas de plugins → Run workflow*, tag `v1.5.0`. As próximas saem sozinhas.
 
-Os projetos novos passam por uma revisão das lojas antes de aparecer na busca.
+Os projetos novos passam por uma revisão das lojas antes de aparecer na busca. O script nunca rodou de verdade: a
+primeira execução manual (passo 5) é o teste; se falhar, o log do Actions mostra a resposta da loja.
 
 ## Texto da página
 

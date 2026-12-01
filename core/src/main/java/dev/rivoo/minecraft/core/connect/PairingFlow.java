@@ -139,6 +139,17 @@ public final class PairingFlow {
         return active;
     }
 
+    /** O código para o chat de quem é OP, enquanto o servidor espera o pareamento (também ao entrar). */
+    public Optional<String> chatHint() {
+        PairingTicket t = ticket;
+        if (!active || t == null) return Optional.empty();
+        return Optional.of(chatHint(t));
+    }
+
+    private static String chatHint(PairingTicket t) {
+        return "Código da Rivoo: " + t.code() + " (cole no painel, em Entrega → Servidores)";
+    }
+
     public Optional<String> statusLine() {
         PairingTicket t = ticket;
         if (!active || t == null) return Optional.empty();
@@ -198,7 +209,7 @@ public final class PairingFlow {
                 + t.code() + " (vale 10 min)");
         log.warning(CODE_BANNER);
         // Quem é OP e está no jogo vê o código no chat: não precisa achar o console.
-        announce.accept("Código da Rivoo: " + t.code() + " (cole no painel, em Entrega → Servidores)");
+        announce.accept(chatHint(t));
     }
 
     private void poll(Instant now, PairingTicket t) {
