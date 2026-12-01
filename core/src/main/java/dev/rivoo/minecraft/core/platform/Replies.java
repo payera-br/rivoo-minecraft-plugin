@@ -22,14 +22,19 @@ public final class Replies {
     private static final Pattern RED_START = Pattern.compile(
             "^(?:(?:§[lnmok])*§[c4]|(?:\u001B\\[[0-9;]*m)*\u001B\\[(?:(?![0-9;]*38;2;)(?:[0-9]+;)*(?:31|91)(?:;[0-9]+)*|(?:[0-9]+;)*38;2;(?:255;85;85|170;0;0)(?:;[0-9]+)*)m)",
             Pattern.CASE_INSENSITIVE);
-    private static final List<String> STARTS = J8.list("error", "erro:", "erro ", "[error]", "usage:", "uso:", "unknown or incomplete command");
+    private static final List<String> STARTS = J8.list("error", "erro:", "erro ", "[error]", "usage:", "uso:", "unknown or incomplete command",
+            // Minecraft 1.13+ sem cor no console: o erro no começo da linha.
+            "unknown item '", "no entity was found", "no player was found", "incorrect argument for command");
     private static final List<String> HAS = J8.list(
             "player not found", "user not found", "could not be found", "unknown player", "no player was found",
             "jogador não encontrado", "jogador nao encontrado", "não foi encontrado", "nao foi encontrado",
             "unknown or incomplete command", "você não tem permissão", "you do not have permission",
             "you don't have permission", "i'm sorry, but you do not have permission",
-            // Minecraft até o 1.12 (o 1.13+ diz "Unknown item", em vermelho).
-            "there is no such item", "that player cannot be found", "an unknown error occurred while attempting to perform this command");
+            // Minecraft até o 1.12.
+            "there is no such item", "that player cannot be found", "an unknown error occurred while attempting to perform this command",
+            // Minecraft 1.13+ quando o console não tem cor (painéis de hospedagem): o "<--[HERE]" que todo
+            // erro de sintaxe do jogo traz.
+            "<--[here]");
 
     private Replies() {
     }
