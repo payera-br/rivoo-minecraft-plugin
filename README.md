@@ -26,9 +26,9 @@ ignorados.
 
 | Servidor | Versões | Java | O que o jogador vê |
 |---|---|---|---|
-| Paper, Purpur e forks | 1.20.5 ao mais novo | 21+ | mapa com o QR, barra do tempo, títulos, fogos, botões no chat |
-| Folia | 1.20.5 ao mais novo | 21+ | o mesmo do Paper (agendadores por região) |
-| Spigot, Paper e forks antigos | 1.8.8 a 1.20.4 (Spigot: até o mais novo) | 8+ | mapa com o QR, títulos, botões no chat |
+| Paper, Purpur e forks | 1.21 ao mais novo | 21+ | mapa com o QR, barra do tempo, títulos, fogos, botões no chat |
+| Folia | 1.21 ao mais novo | 21+ | o mesmo do Paper (agendadores por região) |
+| Spigot, Paper e forks antigos | 1.8.8 a 1.20.6 (Spigot: até o mais novo) | 8+ | mapa com o QR, títulos, botões no chat |
 | Velocity | 3.3 ou mais novo (inclui o 4.x) | 17+ (o 4.x pede 25) | Pix no chat (copiar e checkout) |
 | BungeeCord, Waterfall | atuais (jogadores 1.8 ao mais novo) | o que o BungeeCord pede (11+ no Waterfall 1.21) | Pix no chat (copiar e checkout) |
 
