@@ -550,7 +550,7 @@ public final class DeliveryEngine {
             try {
                 // A Rivoo cobra o preço do produto (com regras e descontos); o plugin usa o total que voltou.
                 AgentOrder order = api.createOrder(sku, playerId, playerName, giftTo, idempotencyKey);
-                Product sold = new Product(p.sku(), p.name(), order.amount(), p.commands(), p.icon(), p.giftable());
+                Product sold = p.withPrice(order.amount());
                 if (!order.payable()) {
                     if ("PAID".equals(order.status())) {
                         log.info("Pedido gratuito: " + order.id() + " (" + playerName + ", " + sku + ")");

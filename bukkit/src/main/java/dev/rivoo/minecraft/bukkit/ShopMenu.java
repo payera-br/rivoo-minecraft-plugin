@@ -61,13 +61,71 @@ final class ShopMenu implements Listener {
     }
 
     static ItemStack item(Product p, boolean gift) {
-        ItemStack stack = new ItemStack(material(p.icon()));
+        String icon = legacyName(p.icon());
+        ItemStack stack = new ItemStack(material(icon), p.iconAmount(), dataOf(p.icon()));
         ItemMeta meta = stack.getItemMeta();
+        if (p.iconGlint()) glint(meta);
         meta.setDisplayName(ChatColor.GOLD + p.name());
         meta.setLore(Arrays.asList(ChatColor.GREEN + Money.format(p.price()),
                 ChatColor.GRAY + (gift ? "Clique para presentear com Pix" : "Clique para comprar com Pix")));
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    /**
+     * O painel e a sugestão automática usam os nomes de hoje; antes do 1.13 alguns itens tinham
+     * outro nome (e a cabeça de jogador era SKULL_ITEM com dano 3).
+     */
+    private static final Map<String, String> LEGACY = new HashMap<>();
+    static {
+        LEGACY.put("player_head", "skull_item");
+        LEGACY.put("experience_bottle", "exp_bottle");
+        LEGACY.put("grass_block", "grass");
+        LEGACY.put("spawner", "mob_spawner");
+        LEGACY.put("totem_of_undying", "totem");
+        LEGACY.put("ender_eye", "eye_of_ender");
+        LEGACY.put("firework_rocket", "firework");
+        LEGACY.put("golden_sword", "gold_sword");
+        LEGACY.put("golden_helmet", "gold_helmet");
+        LEGACY.put("crafting_table", "workbench");
+        LEGACY.put("enchanting_table", "enchantment_table");
+        LEGACY.put("oak_planks", "wood");
+        LEGACY.put("filled_map", "map");
+        LEGACY.put("map", "empty_map");
+    }
+
+    static String legacyName(String icon) {
+        if (icon == null || Compat.FLAT) return icon;
+        String name = icon.trim().toLowerCase(Locale.ROOT);
+        if (name.startsWith("minecraft:")) name = name.substring("minecraft:".length());
+        String old = LEGACY.get(name);
+        return old != null ? old : name;
+    }
+
+    /** O dano que escolhe a variante no 1.8–1.12: cabeça de jogador é a 3. */
+    @SuppressWarnings("deprecation")
+    static short dataOf(String icon) {
+        return !Compat.FLAT && icon != null && icon.trim().toLowerCase(Locale.ROOT).endsWith("player_head") ? (short) 3 : (short) 0;
+    }
+
+    /** Brilho de encantamento: o método do 1.20.5+ quando existe; antes, um encantamento escondido. */
+    private static final java.lang.reflect.Method GLINT =
+            Compat.method(ItemMeta.class, "setEnchantmentGlintOverride", Boolean.class);
+
+    static void glint(ItemMeta meta) {
+        try {
+            if (GLINT != null) {
+                Compat.call(GLINT, meta, Boolean.TRUE);
+                return;
+            }
+            org.bukkit.enchantments.Enchantment any = org.bukkit.enchantments.Enchantment.getByName("DURABILITY");
+            if (any == null) any = org.bukkit.enchantments.Enchantment.getByName("UNBREAKING");
+            if (any == null) return;
+            meta.addEnchant(any, 1, true);
+            meta.addItemFlags(org.bukkit.inventory.ItemFlag.HIDE_ENCHANTS);
+        } catch (RuntimeException | LinkageError e) {
+            // cosmético
+        }
     }
 
     /** "diamond_sword" ou "minecraft:diamond_sword" (nomes de cada versão); inválido → papel. */

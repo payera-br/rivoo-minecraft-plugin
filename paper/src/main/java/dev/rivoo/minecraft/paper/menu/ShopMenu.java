@@ -62,8 +62,10 @@ public final class ShopMenu implements Listener {
     }
 
     static ItemStack item(Product p, boolean gift) {
-        ItemStack stack = new ItemStack(material(p.icon()));
+        // Quantidade e brilho escolhidos no painel (o ícone padrão de cada item é 1, sem brilho).
+        ItemStack stack = new ItemStack(material(p.icon()), p.iconAmount());
         stack.editMeta(meta -> {
+            if (p.iconGlint()) meta.setEnchantmentGlintOverride(true);
             meta.displayName(Component.text(p.name(), NamedTextColor.GOLD).decoration(TextDecoration.ITALIC, false));
             meta.lore(List.of(
                     Component.text(Money.format(p.price()), NamedTextColor.GREEN).decoration(TextDecoration.ITALIC, false),
