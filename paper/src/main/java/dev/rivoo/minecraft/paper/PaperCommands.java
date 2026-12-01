@@ -40,7 +40,15 @@ final class PaperCommands implements CommandRunner {
         List<Component> feedback = new ArrayList<>();
         CommandSender capturing = isVanilla(command) ? capturing(feedback) : null;
         if (capturing == null) return viaConsole(command);
-        if (!server.dispatchCommand(capturing, command)) return Outcome.failed(unknown(command), null);
+        boolean found;
+        try {
+            found = server.dispatchCommand(capturing, command);
+        } catch (org.bukkit.command.CommandException e) {
+            // Paper 26.x: um comando do jogo que falha pode estourar aqui em vez de responder em vermelho.
+            String red = redIn(feedback);
+            return Outcome.failed("O jogo respondeu: " + (red != null ? red : rootMessage(e)), null);
+        }
+        if (!found) return Outcome.failed(unknown(command), null);
         // Só o que chegou durante o comando: a resposta do Minecraft é síncrona.
         List<String> lines = new ArrayList<>();
         String error = null;
@@ -51,6 +59,22 @@ final class PaperCommands implements CommandRunner {
         }
         String output = cut(Replies.join(lines));
         return error == null ? Outcome.ok(output) : Outcome.failed("O jogo respondeu: " + error, output);
+    }
+
+    private static String redIn(List<Component> feedback) {
+        for (Component c : List.copyOf(feedback)) {
+            if (NamedTextColor.RED.equals(c.color())) return firstLine(PlainTextComponentSerializer.plainText().serialize(c));
+        }
+        return null;
+    }
+
+    /** A mensagem da causa mais funda (ex.: "Unknown item 'minecraft:x'" do Brigadier). */
+    static String rootMessage(Throwable e) {
+        String msg = e.getMessage();
+        for (Throwable t = e.getCause(); t != null && t != t.getCause(); t = t.getCause()) {
+            if (t.getMessage() != null && !t.getMessage().isBlank()) msg = t.getMessage();
+        }
+        return firstLine(msg == null ? e.toString() : msg);
     }
 
     private Outcome viaConsole(String command) {

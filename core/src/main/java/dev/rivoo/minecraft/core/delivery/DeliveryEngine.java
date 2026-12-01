@@ -370,7 +370,11 @@ public final class DeliveryEngine {
             return out;
         } catch (RuntimeException e) {
             log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + e);
-            return CommandRunner.Outcome.failed(e.getClass().getSimpleName() + ": " + e.getMessage(), null);
+            // A causa mais funda diz o motivo ("Unknown item ..."); a de fora só diz que o comando estourou.
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            String why = root.getMessage() != null ? root.getMessage() : e.getMessage();
+            return CommandRunner.Outcome.failed(root.getClass().getSimpleName() + ": " + why, null);
         }
     }
 
