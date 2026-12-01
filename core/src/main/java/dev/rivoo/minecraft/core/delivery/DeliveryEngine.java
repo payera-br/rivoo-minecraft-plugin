@@ -314,13 +314,13 @@ public final class DeliveryEngine {
      */
     private AckResult execute(CommandRun run) {
         try {
-            String error = commands.run(run.command());
-            if (error == null) {
+            CommandRunner.Outcome out = commands.run(run.command());
+            if (out == null || out.error() == null) {
                 log.info("Comando executado: " + run.id() + " " + run.command());
-                return AckResult.ok(run.id());
+                return AckResult.ok(run.id(), out == null ? null : out.output());
             }
-            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + error);
-            return AckResult.failed(run.id(), error);
+            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
+            return AckResult.failed(run.id(), out.error(), out.output());
         } catch (RuntimeException e) {
             log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + e);
             return AckResult.failed(run.id(), e.getClass().getSimpleName() + ": " + e.getMessage());
@@ -406,6 +406,9 @@ public final class DeliveryEngine {
                     if ("PAID".equals(order.status())) {
                         log.info("Pedido gratuito: " + order.id() + " (" + playerName + ", " + sku + ")");
                         outcome = new BuyResult.Free(sold);
+                    } else if (order.checkoutUrl() != null && !"CANCELED".equals(order.status()) && !"EXPIRED".equals(order.status())) {
+                        log.info("Pedido sem Pix, pago no site: " + order.id() + " (" + playerName + ", " + sku + ")");
+                        outcome = new BuyResult.PayOnSite(sold, order.checkoutUrl());
                     } else {
                         log.warning("Pedido " + order.id() + " sem Pix (status " + order.status() + ")");
                         outcome = new BuyResult.Failed(CREATE_FAILED);

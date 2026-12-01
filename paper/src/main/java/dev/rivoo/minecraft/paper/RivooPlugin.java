@@ -42,10 +42,14 @@ public final class RivooPlugin extends JavaPlugin {
 
     private final EngineHolder holder = new EngineHolder();
     private PairingFlow pairing;
+    /** Resposta dos comandos de plugin no console; null sem log4j-core. */
+    private ConsoleCapture console;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        console = ConsoleCapture.install();
+        if (console == null) getLogger().warning("Sem leitura da resposta dos comandos de plugin (servidor sem log4j-core): um erro deles não vira falha de entrega.");
 
         KeyFile keyFile = new KeyFile(getDataFolder().toPath().resolve("server.key"));
         Optional<String> serverKey;
@@ -148,7 +152,7 @@ public final class RivooPlugin extends JavaPlugin {
         if (facts.port() > 0) details.put("port", facts.port());
         DeliveryConfig config = PaperConfig.delivery(getConfig(), facts.pluginVersion(), details);
         DeliveryEngine engine = new DeliveryEngine(api, store, catalog, new PaperScheduler(this),
-                new PaperPlayers(getServer()), new PaperCommands(getServer()), view,
+                new PaperPlayers(getServer()), new PaperCommands(getServer(), console), view,
                 config, new AckStore(getDataFolder().toPath().resolve("acks.json"), getLogger()), getLogger(),
                 Clock.systemUTC());
         // Chave revogada (no polling ou na checagem de subida): o pareamento recomeça sozinho.
@@ -160,5 +164,7 @@ public final class RivooPlugin extends JavaPlugin {
     public void onDisable() {
         if (pairing != null) pairing.stop();
         holder.stop();
+        if (console != null) console.uninstall();
+        console = null;
     }
 }

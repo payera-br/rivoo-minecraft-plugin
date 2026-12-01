@@ -12,9 +12,12 @@ public final class RecordingCommands implements CommandRunner {
     /** When set, the game answers with this error (a vanilla command that failed). */
     public String gameError;
 
-    @Override public String run(String command) {
+    /** What the server "answers" to every command (the panel shows it). */
+    public String output;
+
+    @Override public Outcome run(String command) {
         ran.add(command);
-        if (fail) return "O servidor não reconheceu o comando: " + command;
-        return gameError;
+        if (fail) return Outcome.failed("O servidor não reconheceu o comando: " + command, null);
+        return gameError == null ? Outcome.ok(output) : Outcome.failed(gameError, output);
     }
 }

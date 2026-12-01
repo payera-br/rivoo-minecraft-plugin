@@ -95,6 +95,21 @@ class BuyerMessagesTest {
     }
 
     @Test
+    void theServersAnswerGoesWithTheAck() {
+        F f = fixture();
+        f.commands().output = "$1,000 added to Steve account.";
+        List<AckResult> ok = f.engine().runCommands(List.of(run("r1", "eco give Steve 1000", "Moedas")));
+        assertThat(ok).extracting(AckResult::ok, AckResult::output)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(true, "$1,000 added to Steve account."));
+
+        f.commands().output = "Error: Player not found.";
+        f.commands().gameError = "O servidor respondeu: Error: Player not found.";
+        List<AckResult> failed = f.engine().runCommands(List.of(run("r2", "eco give Steve 1000", "Moedas")));
+        assertThat(failed).extracting(AckResult::ok, AckResult::output)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(false, "Error: Player not found."));
+    }
+
+    @Test
     void joinNoticeListsPendingItems() {
         F f = fixture();
         f.api().pending = List.of(new Pending("VIP", 0));

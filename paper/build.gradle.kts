@@ -4,6 +4,8 @@ plugins {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:1.21.4-R0.1-SNAPSHOT")
+    // Só para ler a resposta dos comandos de plugin no console: o servidor já traz o log4j-core.
+    compileOnly("org.apache.logging.log4j:log4j-core:2.24.1")
     implementation(project(":core"))
     implementation("com.google.zxing:core:3.5.3")
 
@@ -13,6 +15,7 @@ dependencies {
 }
 
 tasks.processResources {
+    inputs.property("version", project.version)
     filesMatching("plugin.yml") { expand("version" to project.version) }
 }
 

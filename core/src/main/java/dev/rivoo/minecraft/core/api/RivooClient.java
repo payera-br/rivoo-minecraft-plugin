@@ -235,6 +235,7 @@ public final class RivooClient implements RivooApi, PairingApi {
             o.addProperty("id", r.id());
             o.addProperty("status", r.ok() ? "ok" : "failed");
             if (r.error() != null) o.addProperty("error", r.error());
+            if (r.output() != null) o.addProperty("output", r.output());
             list.add(o);
         }
         body.add("results", list);

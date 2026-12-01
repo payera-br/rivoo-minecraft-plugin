@@ -95,7 +95,8 @@ public final class AckStore {
                 String id = o.get("id").getAsString();
                 boolean ok = o.get("ok").getAsBoolean();
                 String error = o.has("error") && !o.get("error").isJsonNull() ? o.get("error").getAsString() : null;
-                pending.put(id, ok ? AckResult.ok(id) : AckResult.failed(id, error));
+                String output = o.has("output") && !o.get("output").isJsonNull() ? o.get("output").getAsString() : null;
+                pending.put(id, ok ? AckResult.ok(id, output) : AckResult.failed(id, error, output));
             }
         } catch (IOException | RuntimeException e) {
             log.warning("Não foi possível ler " + file.getFileName() + " (" + e.getMessage() + "); seguindo sem ele.");
@@ -109,6 +110,7 @@ public final class AckStore {
             o.addProperty("id", r.id());
             o.addProperty("ok", r.ok());
             if (r.error() != null) o.addProperty("error", r.error());
+            if (r.output() != null) o.addProperty("output", r.output());
             list.add(o);
         }
         try {
