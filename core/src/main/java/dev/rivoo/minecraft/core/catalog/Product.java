@@ -16,9 +16,20 @@ public final class Product {
     private final int price;
     private final List<String> commands;
     private final String icon;
+    /** Quantos itens o ícone mostra no menu do /comprar (1–64). */
+    private final int iconAmount;
+    /** O ícone com o brilho de encantamento. */
+    private final boolean iconGlint;
     private final boolean giftable;
 
     public Product(String sku, String name, int price, List<String> commands, String icon, boolean giftable) {
+        this(sku, name, price, commands, icon, giftable, 1, false);
+    }
+
+    public Product(String sku, String name, int price, List<String> commands, String icon, boolean giftable,
+                   int iconAmount, boolean iconGlint) {
+        this.iconAmount = Math.max(1, Math.min(64, iconAmount));
+        this.iconGlint = iconGlint;
         commands = J8.copyOf(commands);
         this.sku = sku;
         this.name = name;
@@ -46,6 +57,19 @@ public final class Product {
 
     public String icon() {
         return icon;
+    }
+
+    public int iconAmount() {
+        return iconAmount;
+    }
+
+    public boolean iconGlint() {
+        return iconGlint;
+    }
+
+    /** O mesmo produto com outro preço (o total que a Rivoo cobrou no pedido). */
+    public Product withPrice(int newPrice) {
+        return new Product(sku, name, newPrice, commands, icon, giftable, iconAmount, iconGlint);
     }
 
     public boolean giftable() {

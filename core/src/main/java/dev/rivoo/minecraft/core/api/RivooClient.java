@@ -140,7 +140,10 @@ public final class RivooClient implements RivooApi, PairingApi {
                 if (sku == null) continue;
                 String name = str(o, "name");
                 boolean giftable = o.has("giftable") && !o.get("giftable").isJsonNull() && o.get("giftable").getAsBoolean();
-                products.add(new Product(sku, name == null ? sku : name, cents(obj(o, "price")), J8.list(), str(o, "icon"), giftable));
+                int amount = o.has("iconAmount") && !o.get("iconAmount").isJsonNull() ? o.get("iconAmount").getAsInt() : 1;
+                boolean glint = o.has("iconGlint") && !o.get("iconGlint").isJsonNull() && o.get("iconGlint").getAsBoolean();
+                products.add(new Product(sku, name == null ? sku : name, cents(obj(o, "price")), J8.list(), str(o, "icon"), giftable,
+                        amount, glint));
             }
         }
         return products;
