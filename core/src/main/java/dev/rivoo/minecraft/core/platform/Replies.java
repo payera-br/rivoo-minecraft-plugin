@@ -25,7 +25,9 @@ public final class Replies {
             "player not found", "user not found", "could not be found", "unknown player", "no player was found",
             "jogador não encontrado", "jogador nao encontrado", "não foi encontrado", "nao foi encontrado",
             "unknown or incomplete command", "você não tem permissão", "you do not have permission",
-            "you don't have permission", "i'm sorry, but you do not have permission");
+            "you don't have permission", "i'm sorry, but you do not have permission",
+            // Minecraft até o 1.12 (o 1.13+ diz "Unknown item", em vermelho).
+            "there is no such item", "that player cannot be found", "an unknown error occurred while attempting to perform this command");
 
     private Replies() {
     }

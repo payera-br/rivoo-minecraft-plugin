@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.paper.listener;
 
+import dev.rivoo.minecraft.paper.PaperScheduler;
+
 import dev.rivoo.minecraft.core.catalog.Product;
 import dev.rivoo.minecraft.core.connect.EngineHolder;
 import dev.rivoo.minecraft.core.purchase.PurchaseStore;
@@ -46,15 +48,15 @@ public final class PlayerListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player joined = event.getPlayer();
         // No tick seguinte (ele já na lista de online): a fila é consultada na hora, com ele.
-        Bukkit.getScheduler().runTask(plugin, () -> {
+        PaperScheduler.global(plugin, () -> {
             if (joined.isOnline()) holder.engine().ifPresent(e -> e.playerJoined());
         });
-        Bukkit.getScheduler().runTaskLater(plugin, () -> {
+        PaperScheduler.onEntity(plugin, joined, 40L, () -> {
             if (!joined.isOnline()) return;
             guard.sweep(joined);
             view.showBars(joined);
             holder.engine().ifPresent(e -> e.announcePending(joined.getUniqueId(), joined.getName()));
-        }, 40L);
+        });
     }
 
     /** O mapa carrega o QR do Pix de outra pessoa: some dos drops na morte e volta no respawn. */
@@ -66,7 +68,7 @@ public final class PlayerListener implements Listener {
     @EventHandler
     public void onRespawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
-        Bukkit.getScheduler().runTask(plugin, () -> store.latestPendingOf(player.getUniqueId()).ifPresent(p -> {
+        PaperScheduler.onEntity(plugin, player, 1L, () -> store.latestPendingOf(player.getUniqueId()).ifPresent(p -> {
             maps.removeFrom(player, p.chargeId);
             view.giveMap(player, p,
                     holder.engine().map(e -> e.productFor(p)).orElseGet(() -> Product.fallback(p.sku, p.amount)));

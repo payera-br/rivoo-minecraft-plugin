@@ -32,11 +32,15 @@ jobs:
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew build --no-daemon
-      # Nome fixo além do versionado: o painel da Rivoo baixa sempre
-      # releases/latest/download/rivoo-minecraft-paper.jar.
-      - run: cp paper/build/libs/rivoo-minecraft-paper-*.jar paper/build/libs/rivoo-minecraft-paper.jar
+      # Um jar para todo servidor (Spigot/Paper/Folia 1.8.8+, BungeeCord, Velocity). Nomes fixos além do
+      # versionado: rivoo-minecraft.jar e rivoo-minecraft-paper.jar (o painel e os links antigos baixam
+      # releases/latest/download/rivoo-minecraft-paper.jar).
       - run: |
-          gh release upload "$TAG" paper/build/libs/rivoo-minecraft-paper*.jar --clobber
+          cd dist/build/libs
+          cp rivoo-minecraft-*.jar rivoo-minecraft.jar
+          cp rivoo-minecraft.jar rivoo-minecraft-paper.jar
+      - run: |
+          gh release upload "$TAG" dist/build/libs/rivoo-minecraft*.jar --clobber
           gh release edit "$TAG" --draft=false --latest
         env:
           TAG: ${{ needs.release-please.outputs.tag }}

@@ -36,7 +36,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Monta as peças. Nenhuma regra de negócio aqui: o fluxo de dinheiro está no core. */
-public final class RivooPlugin extends JavaPlugin {
+public final class PaperRivoo implements dev.rivoo.minecraft.core.platform.PluginImpl {
+    private final JavaPlugin plugin;
+
+    public PaperRivoo(JavaPlugin plugin) {
+        this.plugin = plugin;
+    }
+
     public static final String NOT_CONNECTED =
             "Loja não conectada. Veja o código de pareamento no console (rivoo connect gera outro) ou rode: rivoo secret <chave>";
 
@@ -46,73 +52,73 @@ public final class RivooPlugin extends JavaPlugin {
     private ConsoleCapture console;
 
     @Override
-    public void onEnable() {
-        saveDefaultConfig();
+    public void enable() {
+        plugin.saveDefaultConfig();
         console = ConsoleCapture.install();
-        if (console == null) getLogger().warning("Sem leitura da resposta dos comandos de plugin (servidor sem log4j-core): um erro deles não vira falha de entrega.");
+        if (console == null) plugin.getLogger().warning("Sem leitura da resposta dos comandos de plugin (servidor sem log4j-core): um erro deles não vira falha de entrega.");
 
-        KeyFile keyFile = new KeyFile(getDataFolder().toPath().resolve("server.key"));
+        KeyFile keyFile = new KeyFile(plugin.getDataFolder().toPath().resolve("server.key"));
         Optional<String> serverKey;
         try {
             serverKey = keyFile.read();
         } catch (java.io.IOException e) {
-            getLogger().severe("Falha lendo plugins/Rivoo/server.key: " + e.getMessage());
+            plugin.getLogger().severe("Falha lendo plugins/Rivoo/server.key: " + e.getMessage());
             serverKey = Optional.empty();
         }
         if (serverKey.isPresent() && !serverKey.get().startsWith(RivooClient.KEY_PREFIX)) {
             // Chave cpk_ das versões 0.x: a Rivoo não a aceita mais. Pareamento novo; o arquivo é sobrescrito.
-            getLogger().warning("server.key é da versão antiga do plugin (antes da 1.0.0) e não vale na Rivoo atual."
+            plugin.getLogger().warning("server.key é da versão antiga do plugin (antes da 1.0.0) e não vale na Rivoo atual."
                     + " Pareie de novo com o código abaixo.");
             serverKey = Optional.empty();
         }
-        if (!getConfig().getString("rivoo.api-key", "").isBlank()) {
-            getLogger().warning("rivoo.api-key no config.yml não é mais usada (chave de empresa). Pareie o servidor pelo código.");
+        if (!plugin.getConfig().getString("rivoo.api-key", "").isBlank()) {
+            plugin.getLogger().warning("rivoo.api-key no config.yml não é mais usada (chave de empresa). Pareie o servidor pelo código.");
         }
 
-        PurchaseStore store = new PurchaseStore(getDataFolder().toPath().resolve("purchases.json"), getLogger(),
+        PurchaseStore store = new PurchaseStore(plugin.getDataFolder().toPath().resolve("purchases.json"), plugin.getLogger(),
                 Clock.systemUTC());
         try {
             store.load();
         } catch (IllegalStateException e) {
-            getLogger().severe(e.getMessage() + " Plugin desativado.");
-            getServer().getPluginManager().disablePlugin(this);
+            plugin.getLogger().severe(e.getMessage() + " Plugin desativado.");
+            plugin.getServer().getPluginManager().disablePlugin(plugin);
             return;
         }
         Catalog catalog = new Catalog(List.of());
-        PixHud hud = new PixHud(this);
-        QrMaps maps = new QrMaps(new NamespacedKey(this, "charge-id"), store,
+        PixHud hud = new PixHud(plugin);
+        QrMaps maps = new QrMaps(new NamespacedKey(plugin, "charge-id"), store,
                 p -> catalog.find(p.sku).map(Product::name).orElse(p.sku));
-        PaperPurchaseView view = new PaperPurchaseView(getServer(), hud, maps, store);
+        PaperPurchaseView view = new PaperPurchaseView(plugin, plugin.getServer(), hud, maps, store);
 
-        String version = getPluginMeta().getVersion();
+        String version = plugin.getPluginMeta().getVersion();
         PairingFlow.ServerFacts facts = new PairingFlow.ServerFacts(version, Bukkit.getMinecraftVersion(),
-                PlainTextComponentSerializer.plainText().serialize(getServer().motd()), getServer().getPort());
+                PlainTextComponentSerializer.plainText().serialize(plugin.getServer().motd()), plugin.getServer().getPort());
         SecretConnector connector = new SecretConnector(this::clientFor, keyFile,
-                (api, info) -> Bukkit.getScheduler().runTask(this, () -> {
+                (api, info) -> PaperScheduler.global(plugin, () -> {
                     if (pairing != null) pairing.stop();
-                    BootCheck.warnIfOutdated(info, version, getLogger());
+                    BootCheck.warnIfOutdated(info, version, plugin.getLogger());
                     holder.swap(engineFor(api, facts, store, catalog, view), info);
                 }));
         pairing = new PairingFlow(new RivooClient(apiUrl(), null, version), connector, facts,
-                Clock.systemUTC(), getLogger(), this::announce, PairingFlow::randomSecret);
-        Bukkit.getScheduler().runTaskTimerAsynchronously(this, pairing::tick, 20L, 20L);
+                Clock.systemUTC(), plugin.getLogger(), this::announce, PairingFlow::randomSecret);
+        Bukkit.getAsyncScheduler().runAtFixedRate(plugin, t -> pairing.tick(), 1, 1, java.util.concurrent.TimeUnit.SECONDS);
 
         ShopMenu menu = new ShopMenu();
-        getServer().getPluginManager().registerEvents(menu, this);
-        BuyCommand buy = new BuyCommand(holder, catalog, view, menu);
-        Objects.requireNonNull(getCommand("comprar")).setExecutor(buy);
-        Objects.requireNonNull(getCommand("comprar")).setTabCompleter(buy);
+        plugin.getServer().getPluginManager().registerEvents(menu, plugin);
+        BuyCommand buy = new BuyCommand(plugin, holder, catalog, view, menu);
+        Objects.requireNonNull(plugin.getCommand("comprar")).setExecutor(buy);
+        Objects.requireNonNull(plugin.getCommand("comprar")).setTabCompleter(buy);
         AdminCommand admin = new AdminCommand(holder, store, connector, pairing,
-                task -> Bukkit.getScheduler().runTaskAsynchronously(this, task), getLogger());
-        Objects.requireNonNull(getCommand("rivoo")).setExecutor(admin);
-        Objects.requireNonNull(getCommand("rivoo")).setTabCompleter(admin);
+                task -> PaperScheduler.async(plugin, task), plugin.getLogger());
+        Objects.requireNonNull(plugin.getCommand("rivoo")).setExecutor(admin);
+        Objects.requireNonNull(plugin.getCommand("rivoo")).setTabCompleter(admin);
         MapGuard guard = new MapGuard(maps, store);
-        getServer().getPluginManager().registerEvents(new PlayerListener(this, holder, store, maps, hud, view, guard), this);
-        Bukkit.getScheduler().runTaskTimer(this, view::tickSecond, 20L, 20L);
+        plugin.getServer().getPluginManager().registerEvents(new PlayerListener(plugin, holder, store, maps, hud, view, guard), plugin);
+        PaperScheduler.globalTimer(plugin, view::tickSecond, 20L);
 
-        getServer().getPluginManager().registerEvents(maps, this);
-        getServer().getPluginManager().registerEvents(guard, this);
-        Bukkit.getScheduler().runTaskTimer(this, () -> guard.sweepOnline(getServer()), 600L, 600L);
+        plugin.getServer().getPluginManager().registerEvents(maps, plugin);
+        plugin.getServer().getPluginManager().registerEvents(guard, plugin);
+        PaperScheduler.globalTimer(plugin, () -> Bukkit.getOnlinePlayers().forEach(p -> PaperScheduler.onEntity(plugin, p, 0L, () -> guard.sweep(p))), 600L);
         maps.restoreAll();
 
         if (serverKey.isPresent()) {
@@ -120,26 +126,26 @@ public final class RivooPlugin extends JavaPlugin {
             DeliveryEngine boot = engineFor(api, facts, store, catalog, view);
             holder.swap(boot, null);
             // Só informativo: o motor já roda. Revogada → o aviso de chave revogada, uma vez.
-            Bukkit.getScheduler().runTaskAsynchronously(this, () -> BootCheck.run(api, boot, holder, getLogger(),
-                    task -> Bukkit.getScheduler().runTask(this, task), version));
+            PaperScheduler.async(plugin, () -> BootCheck.run(api, boot, holder, plugin.getLogger(),
+                    task -> PaperScheduler.global(plugin, task), version));
         } else {
             pairing.start();
         }
-        getLogger().info("Rivoo ativo. Pix abertos: " + store.inState(State.PENDING).size());
+        plugin.getLogger().info("Rivoo ativo. Pix abertos: " + store.inState(State.PENDING).size());
     }
 
     private String apiUrl() {
-        return getConfig().getString("rivoo.api-url", "https://api.rivoo.gg");
+        return plugin.getConfig().getString("rivoo.api-url", "https://api.rivoo.gg");
     }
 
     private RivooApi clientFor(String key) {
-        return new RivooClient(apiUrl(), key, getPluginMeta().getVersion());
+        return new RivooClient(apiUrl(), key, plugin.getPluginMeta().getVersion());
     }
 
     /** Console + ops online: quem vê o console também sabe para qual loja o servidor foi. */
     private void announce(String message) {
-        getLogger().info(message);
-        Bukkit.getScheduler().runTask(this, () -> Bukkit.getOnlinePlayers().stream()
+        plugin.getLogger().info(message);
+        PaperScheduler.global(plugin, () -> Bukkit.getOnlinePlayers().stream()
                 .filter(Player::isOp).forEach(p -> p.sendMessage(message)));
     }
 
@@ -150,10 +156,10 @@ public final class RivooPlugin extends JavaPlugin {
         details.put("gameVersion", facts.mcVersion());
         details.put("motd", RivooClient.cleanMotd(facts.motd()));
         if (facts.port() > 0) details.put("port", facts.port());
-        DeliveryConfig config = PaperConfig.delivery(getConfig(), facts.pluginVersion(), details);
-        DeliveryEngine engine = new DeliveryEngine(api, store, catalog, new PaperScheduler(this),
-                new PaperPlayers(getServer()), new PaperCommands(getServer(), console), view,
-                config, new AckStore(getDataFolder().toPath().resolve("acks.json"), getLogger()), getLogger(),
+        DeliveryConfig config = PaperConfig.delivery(plugin.getConfig(), facts.pluginVersion(), details);
+        DeliveryEngine engine = new DeliveryEngine(api, store, catalog, new PaperScheduler(plugin),
+                new PaperPlayers(plugin.getServer()), new PaperCommands(plugin.getServer(), console), view,
+                config, new AckStore(plugin.getDataFolder().toPath().resolve("acks.json"), plugin.getLogger()), plugin.getLogger(),
                 Clock.systemUTC());
         // Chave revogada (no polling ou na checagem de subida): o pareamento recomeça sozinho.
         engine.onRevoked(pairing::startIfIdle);
@@ -161,7 +167,7 @@ public final class RivooPlugin extends JavaPlugin {
     }
 
     @Override
-    public void onDisable() {
+    public void disable() {
         if (pairing != null) pairing.stop();
         holder.stop();
         if (console != null) console.uninstall();

@@ -13,7 +13,9 @@ import net.kyori.adventure.text.event.ClickEvent;
 import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import dev.rivoo.minecraft.paper.PaperScheduler;
 import org.bukkit.Server;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.entity.Player;
 
 import java.time.Duration;
@@ -23,12 +25,14 @@ import java.util.logging.Level;
 
 /** Tudo que o jogador vê de uma compra: mapa, barra, títulos e mensagens. Thread do jogo. */
 public final class PaperPurchaseView implements PurchaseView {
+    private final Plugin plugin;
     private final Server server;
     private final PixHud hud;
     private final QrMaps maps;
     private final PurchaseStore store;
 
-    public PaperPurchaseView(Server server, PixHud hud, QrMaps maps, PurchaseStore store) {
+    public PaperPurchaseView(Plugin plugin, Server server, PixHud hud, QrMaps maps, PurchaseStore store) {
+        this.plugin = plugin;
         this.server = server;
         this.hud = hud;
         this.maps = maps;
@@ -36,6 +40,10 @@ public final class PaperPurchaseView implements PurchaseView {
     }
 
     public void created(Player player, Purchase p, Product product, List<Purchase> superseded) {
+        onPlayer(player, () -> createdNow(player, p, product, superseded));
+    }
+
+    private void createdNow(Player player, Purchase p, Product product, List<Purchase> superseded) {
         // Um Pix vencido (na tolerância) foi substituído: some da tela para não haver duas barras/mapas.
         superseded.forEach(old -> {
             hud.hideBar(player, old.chargeId);
@@ -47,6 +55,10 @@ public final class PaperPurchaseView implements PurchaseView {
     }
 
     public void reshown(Player player, Purchase p, Product product) {
+        onPlayer(player, () -> reshownNow(player, p, product));
+    }
+
+    private void reshownNow(Player player, Purchase p, Product product) {
         player.sendMessage(Component.text("Você já tem um Pix aguardando pagamento:", NamedTextColor.YELLOW));
         maps.removeFrom(player, p.chargeId);
         giveMap(player, p, product);
@@ -63,10 +75,12 @@ public final class PaperPurchaseView implements PurchaseView {
         Player player = server.getPlayer(p.playerId);
         hud.hideBar(player, p.chargeId);
         if (player == null) return;
-        maps.removeFrom(player, p.chargeId);
-        // Os comandos chegam pela fila da Rivoo, logo em seguida (ou quando houver espaço no inventário).
-        player.sendMessage(Component.text("Pagamento confirmado! Entregando " + product.name() + ".", NamedTextColor.GREEN));
-        hud.paid(player, p, product.name());
+        onPlayer(player, () -> {
+            maps.removeFrom(player, p.chargeId);
+            // Os comandos chegam pela fila da Rivoo, logo em seguida (ou quando houver espaço no inventário).
+            player.sendMessage(Component.text("Pagamento confirmado! Entregando " + product.name() + ".", NamedTextColor.GREEN));
+            hud.paid(player, p, product.name());
+        });
     }
 
     @Override public void expired(Purchase p, boolean replacedByNewer) {
@@ -75,14 +89,16 @@ public final class PaperPurchaseView implements PurchaseView {
             hud.hideBar(null, p.chargeId);
             return;
         }
-        maps.removeFrom(player, p.chargeId);
-        if (replacedByNewer) {
-            hud.hideBar(player, p.chargeId);
-            return; // já existe um Pix novo ativo: avisar da expiração do antigo só confundiria
-        }
-        hud.expired(player, p);
-        player.sendMessage(Component.text("Seu Pix expirou. Use /comprar " + p.sku + " para gerar outro.",
-                NamedTextColor.RED));
+        onPlayer(player, () -> {
+            maps.removeFrom(player, p.chargeId);
+            if (replacedByNewer) {
+                hud.hideBar(player, p.chargeId);
+                return; // já existe um Pix novo ativo: avisar da expiração do antigo só confundiria
+            }
+            hud.expired(player, p);
+            player.sendMessage(Component.text("Seu Pix expirou. Use /comprar " + p.sku + " para gerar outro.",
+                    NamedTextColor.RED));
+        });
     }
 
     @Override public void paidWhileOffline(Purchase p) {
@@ -126,6 +142,11 @@ public final class PaperPurchaseView implements PurchaseView {
     /** A cada segundo: contagem regressiva das barras. */
     public void tickSecond() {
         hud.tick(store.inState(State.PENDING), server::getPlayer);
+    }
+
+    /** Inventário, sons e o mundo do jogador: na thread dele (Folia); no Paper, a principal. */
+    private void onPlayer(Player player, Runnable task) {
+        PaperScheduler.onEntity(plugin, player, 0L, task);
     }
 
     public void giveMap(Player player, Purchase p, Product product) {

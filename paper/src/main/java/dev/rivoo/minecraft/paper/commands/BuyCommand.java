@@ -32,8 +32,10 @@ public final class BuyCommand implements TabExecutor {
     private final Catalog catalog;
     private final PaperPurchaseView view;
     private final ShopMenu menu;
+    private final org.bukkit.plugin.Plugin plugin;
 
-    public BuyCommand(EngineHolder holder, Catalog catalog, PaperPurchaseView view, ShopMenu menu) {
+    public BuyCommand(org.bukkit.plugin.Plugin plugin, EngineHolder holder, Catalog catalog, PaperPurchaseView view, ShopMenu menu) {
+        this.plugin = plugin;
         this.holder = holder;
         this.catalog = catalog;
         this.view = view;
@@ -100,8 +102,15 @@ public final class BuyCommand implements TabExecutor {
         }
         String to = giftTo;
         engine.buy(id, player.getName(), sku, giftTo).thenAccept(result -> {
-            Player online = Bukkit.getPlayer(id);
-            if (online == null) return;
+            Player found = Bukkit.getPlayer(id);
+            if (found != null) dev.rivoo.minecraft.paper.PaperScheduler.onEntity(plugin, found, 0L, () -> answer(found, result, to, product));
+        });
+        return true;
+    }
+
+    /** Na thread do jogador: o mapa, o menu e as mensagens do resultado da compra. */
+    private void answer(Player online, BuyResult result, String to, Product product) {
+        {
             if (to != null && (result instanceof BuyResult.Created || result instanceof BuyResult.Free || result instanceof BuyResult.PayOnSite)) {
                 online.sendMessage(Component.text("Presente para " + to + ": " + product.name(), NamedTextColor.LIGHT_PURPLE));
             }
@@ -114,8 +123,7 @@ public final class BuyCommand implements TabExecutor {
                 case BuyResult.Failed f -> online.sendMessage(Component.text(f.message(), NamedTextColor.RED));
                 default -> { }
             }
-        });
-        return true;
+        }
     }
 
     @Override

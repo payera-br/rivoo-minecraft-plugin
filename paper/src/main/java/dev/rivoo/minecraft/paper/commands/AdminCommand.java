@@ -6,7 +6,7 @@ import dev.rivoo.minecraft.core.connect.SecretConnector;
 import dev.rivoo.minecraft.core.delivery.DeliveryEngine;
 import dev.rivoo.minecraft.core.delivery.Snapshot;
 import dev.rivoo.minecraft.core.purchase.PurchaseStore;
-import dev.rivoo.minecraft.paper.RivooPlugin;
+import dev.rivoo.minecraft.paper.PaperRivoo;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.ConsoleCommandSender;
@@ -100,7 +100,7 @@ public final class AdminCommand implements TabExecutor {
     private void status(CommandSender sender) {
         Optional<DeliveryEngine> engine = holder.engine();
         if (engine.isEmpty()) {
-            sender.sendMessage(pairing.statusLine().orElse(RivooPlugin.NOT_CONNECTED));
+            sender.sendMessage(pairing.statusLine().orElse(PaperRivoo.NOT_CONNECTED));
             return;
         }
         holder.info().ifPresent(i -> sender.sendMessage("Servidor: " + i.serverName() + " · projeto " + i.projectName()));

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: rivoo-minecraft-paper
-          path: paper/build/libs/rivoo-minecraft-paper-*.jar
+          path: dist/build/libs/rivoo-minecraft-*.jar
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -164,7 +164,7 @@ public final class PixHud {
             fw.setFireworkMeta(meta);
             fw.getPersistentDataContainer().set(fireworkKey, PersistentDataType.BYTE, (byte) 1);
         });
-        Bukkit.getScheduler().runTaskLater(plugin, firework::detonate, 2L);
+        firework.getScheduler().runDelayed(plugin, t -> firework.detonate(), null, 2L);
     }
 
     private static long secondsLeft(Purchase p) {
