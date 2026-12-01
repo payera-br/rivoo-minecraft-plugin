@@ -43,6 +43,10 @@ public final class CommandPoller implements Runnable {
     private final AtomicBoolean busy = new AtomicBoolean(false);
     /** Alguém entrou durante a consulta: a próxima sai assim que esta terminar, sem esperar o intervalo. */
     private volatile boolean kicked;
+    /** Pedida uma interrupção que esperou: no máximo uma por {@link #KICK_EVERY} (vários entrando juntos). */
+    private volatile boolean interruptWanted;
+    private volatile Instant lastInterrupt = Instant.EPOCH;
+    static final java.time.Duration KICK_EVERY = java.time.Duration.ofSeconds(1);
     private volatile Instant backoffUntil = Instant.EPOCH;
     private volatile long backoffSeconds = 5;
     public CommandPoller(RivooApi api, int waitSeconds, Scheduler scheduler, Supplier<List<OnlinePlayer>> online,
@@ -75,6 +79,21 @@ public final class CommandPoller implements Runnable {
     public void kick() {
         if (stopped) return;
         kicked = true;
+        interruptWanted = true;
+        interruptIfDue();
+    }
+
+    /**
+     * Interrompe a consulta aberta se alguém pediu e já passou {@link #KICK_EVERY} da última vez: um
+     * servidor reiniciando (todo mundo entra junto) faz uma consulta por segundo, não uma por jogador.
+     * O motor chama a cada segundo.
+     */
+    void interruptIfDue() {
+        if (stopped || !interruptWanted) return;
+        Instant now = clock.instant();
+        if (now.isBefore(lastInterrupt.plus(KICK_EVERY))) return;
+        interruptWanted = false;
+        lastInterrupt = now;
         api.interruptPoll();
         if (!busy.get()) scheduler.async(this);
     }
@@ -94,6 +113,7 @@ public final class CommandPoller implements Runnable {
         if (stopped) return;
         if (clock.instant().isBefore(backoffUntil) || !busy.compareAndSet(false, true)) return;
         kicked = false;
+        interruptWanted = false; // esta consulta já leva a lista nova
         boolean handedOff = false;
         try {
             // Stored acks go out every cycle: a run the API expired or canceled never comes back in the queue.

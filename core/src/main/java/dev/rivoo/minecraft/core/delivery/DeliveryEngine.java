@@ -247,6 +247,8 @@ public final class DeliveryEngine {
             log.fine("Falha ao ler os jogadores online: " + e);
             return;
         }
+        CommandPoller current = poller;
+        if (current != null) current.interruptIfDue();
         // Quem esperava espaço e liberou: a fila é consultada na hora (não quando a consulta aberta vencer).
         Map<UUID, Integer> waiting = needSlots;
         if (waiting.isEmpty()) return;
