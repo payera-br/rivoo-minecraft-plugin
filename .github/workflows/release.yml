@@ -1,11 +1,28 @@
 name: Release
 on:
   push:
-    tags: ['v*']
+    branches: [main]
 permissions:
   contents: write
+  pull-requests: write
 jobs:
-  release:
+  # Mantém aberto o PR de release (versão + CHANGELOG) a partir dos commits
+  # convencionais. O merge desse PR cria a tag e a release em rascunho.
+  release-please:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+
+  # Tag criada com GITHUB_TOKEN não dispara outros workflows, então o jar é
+  # gerado e anexado aqui mesmo. A release só é publicada (e vira a latest)
+  # depois do jar anexado: o link latest/download nunca fica sem o arquivo.
+  jar:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,13 +31,13 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-      - name: Tag igual à versão do projeto
-        run: test "${GITHUB_REF_NAME#v}" = "$(./gradlew -q :paper:properties --property version --no-daemon | awk '/^version:/{print $2}')"
       - run: ./gradlew build --no-daemon
       # Nome fixo além do versionado: o painel da Rivoo baixa sempre
       # releases/latest/download/rivoo-minecraft-paper.jar.
       - run: cp paper/build/libs/rivoo-minecraft-paper-*.jar paper/build/libs/rivoo-minecraft-paper.jar
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: paper/build/libs/rivoo-minecraft-paper*.jar
-          generate_release_notes: true
+      - run: |
+          gh release upload "$TAG" paper/build/libs/rivoo-minecraft-paper*.jar --clobber
+          gh release edit "$TAG" --draft=false --latest
+        env:
+          TAG: ${{ needs.release-please.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}

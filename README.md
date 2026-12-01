@@ -73,7 +73,9 @@ Todo o fluxo de dinheiro vive no `core`; o `paper` só mostra e executa comandos
 
 - `./gradlew build`: compila e roda os testes
 - `./gradlew :paper:build`: jar em `paper/build/libs/`
-- Release: uma tag `v<versão>` (igual à `version` do `build.gradle.kts`) publica o jar nas Releases
+- Release: automática pelo release-please. Commits em Conventional Commits (`feat:`, `fix:`)
+  mantêm aberto um PR de release com a próxima versão e o `CHANGELOG.md`; o merge dele publica
+  a tag e o jar nas Releases. Não edite a versão nem crie tags à mão.
 
 ### Ambiente local
 
