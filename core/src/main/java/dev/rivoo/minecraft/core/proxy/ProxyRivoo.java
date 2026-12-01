@@ -301,7 +301,7 @@ public final class ProxyRivoo {
         try {
             if (!Files.exists(file)) {
                 J8.writeString(file, "# Conecte este proxy pelo painel da Rivoo: ao iniciar, o console mostra um código de 8 letras;\n"
-                        + "# digite-o em Integrações → Servidores de jogo → Parear servidor. Não é preciso editar este arquivo.\n"
+                        + "# cole-o no painel, em Entrega → Servidores → Conectar servidor. Não é preciso editar este arquivo.\n"
                         + "# api-url=https://api.rivoo.gg\n");
             }
             p.load(new java.io.StringReader(J8.readString(file)));

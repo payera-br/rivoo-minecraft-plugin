@@ -194,9 +194,11 @@ public final class PairingFlow {
         failures = 0;
         nextAt = now.plusSeconds(t.pollSeconds());
         log.warning(CODE_BANNER);
-        log.warning("Conecte este servidor à Rivoo: no painel, Integrações → Servidores de jogo → Parear servidor, digite "
+        log.warning("Conecte este servidor à Rivoo: no painel, Entrega → Servidores → Conectar servidor, cole o código "
                 + t.code() + " (vale 10 min)");
         log.warning(CODE_BANNER);
+        // Quem é OP e está no jogo vê o código no chat: não precisa achar o console.
+        announce.accept("Código da Rivoo: " + t.code() + " (cole no painel, em Entrega → Servidores)");
     }
 
     private void poll(Instant now, PairingTicket t) {
