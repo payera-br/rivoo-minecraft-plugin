@@ -1,0 +1,37 @@
+name: Lojas de plugins
+on:
+  # Chamado pelo Release depois do jar anexado.
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    secrets:
+      MODRINTH_TOKEN:
+        required: false
+      HANGAR_API_KEY:
+        required: false
+  # Para publicar uma release já existente (a primeira vez, ou se uma loja falhou).
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag da release, por exemplo v1.5.0
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  # Modrinth e Hangar alimentam o instalador de plugins de um clique dos painéis de hospedagem:
+  # o dono busca "Rivoo" e instala, sem baixar nem enviar arquivo.
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/publicar-nas-lojas.sh
+        env:
+          TAG: ${{ inputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT: ${{ vars.MODRINTH_PROJECT }}
+          HANGAR_API_KEY: ${{ secrets.HANGAR_API_KEY }}
+          HANGAR_PROJECT: ${{ vars.HANGAR_PROJECT }}

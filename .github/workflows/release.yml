@@ -45,3 +45,11 @@ jobs:
         env:
           TAG: ${{ needs.release-please.outputs.tag }}
           GH_TOKEN: ${{ github.token }}
+
+  # Mesmo jar no Modrinth e no Hangar. Sem os segredos configurados, só avisa e segue.
+  stores:
+    needs: [release-please, jar]
+    uses: ./.github/workflows/stores.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag }}
+    secrets: inherit

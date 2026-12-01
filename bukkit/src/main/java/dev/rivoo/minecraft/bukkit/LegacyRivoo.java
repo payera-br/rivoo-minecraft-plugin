@@ -105,6 +105,7 @@ public final class LegacyRivoo implements PluginImpl {
         Bukkit.getPluginManager().registerEvents(new PlayerListener(plugin, holder, store, maps, view, guard), plugin);
         Bukkit.getPluginManager().registerEvents(maps, plugin);
         Bukkit.getPluginManager().registerEvents(guard, plugin);
+        Bukkit.getPluginManager().registerEvents(new PairingHint(plugin, pairing), plugin);
         Bukkit.getScheduler().runTaskTimer(plugin, () -> guard.sweepOnline(plugin.getServer()), 600L, 600L);
         maps.restoreAll();
 

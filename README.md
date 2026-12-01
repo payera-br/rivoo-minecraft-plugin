@@ -12,7 +12,8 @@ os comandos que você cadastrou no painel. Sem loja externa.
    jar só para todo servidor e proxy (`rivoo-minecraft-paper.jar` é o mesmo arquivo, com o nome antigo).
 2. Coloque o `.jar` na pasta `plugins/` do servidor (ou do proxy) e reinicie.
 3. O console mostra um código de 8 letras, por exemplo `K7QM-2XPA`.
-4. No painel da Rivoo: **Integrações → Servidores de jogo → Parear servidor** e digite o código.
+4. No painel da Rivoo: **Entrega → Servidores → Conectar servidor** e cole o código. Se você estiver no jogo como OP, o
+   código aparece também no chat.
 
 Pronto: o console mostra `Loja conectada` e `/comprar` já lista os produtos (com sku) do painel. Não é
 preciso editar `config.yml` nem reiniciar de novo.

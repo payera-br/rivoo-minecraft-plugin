@@ -18,6 +18,7 @@ import dev.rivoo.minecraft.paper.commands.BuyCommand;
 import dev.rivoo.minecraft.paper.hud.PaperPurchaseView;
 import dev.rivoo.minecraft.paper.menu.ShopMenu;
 import dev.rivoo.minecraft.paper.hud.PixHud;
+import dev.rivoo.minecraft.paper.listener.PairingHint;
 import dev.rivoo.minecraft.paper.listener.PlayerListener;
 import dev.rivoo.minecraft.core.catalog.Product;
 import dev.rivoo.minecraft.paper.map.MapGuard;
@@ -118,6 +119,7 @@ public final class PaperRivoo implements dev.rivoo.minecraft.core.platform.Plugi
 
         plugin.getServer().getPluginManager().registerEvents(maps, plugin);
         plugin.getServer().getPluginManager().registerEvents(guard, plugin);
+        plugin.getServer().getPluginManager().registerEvents(new PairingHint(plugin, pairing), plugin);
         PaperScheduler.globalTimer(plugin, () -> Bukkit.getOnlinePlayers().forEach(p -> PaperScheduler.onEntity(plugin, p, 0L, () -> guard.sweep(p))), 600L);
         maps.restoreAll();
 
