@@ -1,7 +1,9 @@
 name: Rivoo
+folia-supported: true
 version: '${version}'
-main: dev.rivoo.minecraft.paper.RivooPlugin
-api-version: '1.21'
+main: dev.rivoo.minecraft.bukkit.RivooBootstrap
+# 1.13: o menor que tira o servidor do modo de materiais antigos; 1.8 a 1.12 ignoram.
+api-version: '1.13'
 description: Venda de itens via Pix com a Rivoo
 commands:
   comprar:

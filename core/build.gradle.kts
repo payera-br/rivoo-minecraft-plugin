@@ -24,3 +24,7 @@ tasks.jacocoTestCoverageVerification {
 
 // Fora do check desde a 1.0.0: os testes do protocolo antigo saíram com a migração para /v1/agent.
 // Rode à mão (./gradlew jacocoTestCoverageVerification) quando houver testes do protocolo novo.
+
+// O core roda também em servidores antigos (Spigot 1.8.8 em Java 8): só o código principal em Java 8;
+// os testes seguem em Java 21.
+tasks.named<JavaCompile>("compileJava") { options.release.set(8) }

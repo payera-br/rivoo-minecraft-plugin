@@ -1,2 +1,2 @@
 rootProject.name = "rivoo-minecraft"
-include("core", "paper")
+include("core", "bukkit", "paper", "velocity", "bungee", "dist")

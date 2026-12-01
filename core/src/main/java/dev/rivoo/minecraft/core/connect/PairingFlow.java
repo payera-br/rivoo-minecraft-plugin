@@ -24,7 +24,53 @@ import java.util.logging.Logger;
  * chamadas de rede; start()/stop() só mexem em flags (seguros na thread do jogo).
  */
 public final class PairingFlow {
-    public record ServerFacts(String pluginVersion, String mcVersion, String motd, int port) {}
+    public static final class ServerFacts {
+        private final String pluginVersion;
+        private final String mcVersion;
+        private final String motd;
+        private final int port;
+
+        public ServerFacts(String pluginVersion, String mcVersion, String motd, int port) {
+            this.pluginVersion = pluginVersion;
+            this.mcVersion = mcVersion;
+            this.motd = motd;
+            this.port = port;
+        }
+
+        public String pluginVersion() {
+            return pluginVersion;
+        }
+
+        public String mcVersion() {
+            return mcVersion;
+        }
+
+        public String motd() {
+            return motd;
+        }
+
+        public int port() {
+            return port;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof ServerFacts)) return false;
+            ServerFacts o = (ServerFacts) other;
+            return java.util.Objects.equals(pluginVersion, o.pluginVersion) && java.util.Objects.equals(mcVersion, o.mcVersion) && java.util.Objects.equals(motd, o.motd) && port == o.port;
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(pluginVersion, mcVersion, motd, port);
+        }
+
+        @Override
+        public String toString() {
+            return "ServerFacts[" + "pluginVersion=" + pluginVersion + ", " + "mcVersion=" + mcVersion + ", " + "motd=" + motd + ", " + "port=" + port + "]";
+        }
+    }
 
     public static final String CODE_BANNER = "==================================================";
     public static final String NETWORK_WARNING = "Não foi possível falar com a Rivoo para parear; tentando de novo.";
@@ -96,7 +142,7 @@ public final class PairingFlow {
     public Optional<String> statusLine() {
         PairingTicket t = ticket;
         if (!active || t == null) return Optional.empty();
-        long minutes = Math.max(0, (Duration.between(clock.instant(), t.expiresAt()).toSeconds() + 59) / 60);
+        long minutes = Math.max(0, (Duration.between(clock.instant(), t.expiresAt()).getSeconds() + 59) / 60);
         return Optional.of("Aguardando pareamento: código " + t.code() + " (expira em " + minutes + " min)");
     }
 
@@ -174,19 +220,18 @@ public final class PairingFlow {
             return;
         }
         String key = RivooClient.KEY_PREFIX + secret;
-        switch (connector.connect(key)) {
-            case SecretConnector.Connected c -> {
-                active = false;
-                ticket = null;
-                secret = null;
-                announce.accept("Loja conectada: " + st.projectName() + " · " + st.connectionName());
-            }
-            case SecretConnector.Rejected r -> {
-                log.warning(REJECTED_WARNING);
-                ticket = null;
-                nextAt = now;
-            }
-            case SecretConnector.Unreachable u -> failed(now, null);
+        SecretConnector.Result result = connector.connect(key);
+        if (result instanceof SecretConnector.Connected) {
+            active = false;
+            ticket = null;
+            secret = null;
+            announce.accept("Loja conectada: " + st.projectName() + " · " + st.connectionName());
+        } else if (result instanceof SecretConnector.Rejected) {
+            log.warning(REJECTED_WARNING);
+            ticket = null;
+            nextAt = now;
+        } else {
+            failed(now, null);
         }
     }
 
@@ -198,14 +243,15 @@ public final class PairingFlow {
     }
 
     private void failed(Instant now, IOException e) {
-        if (e instanceof ApiException a && a.rateLimited()) {
+        ApiException a = e instanceof ApiException ? (ApiException) e : null;
+        if (a != null && a.rateLimited()) {
             long wait = a.retryAfterSeconds > 0 ? a.retryAfterSeconds : RATE_LIMIT_FALLBACK_SECONDS;
             rateLimitedUntil = now.plusSeconds(Math.max(5, wait));
             nextAt = rateLimitedUntil;
             return;
         }
         if (failures++ == 0) {
-            boolean refused = e instanceof ApiException a && a.httpStatus >= 400 && a.httpStatus < 500;
+            boolean refused = a != null && a.httpStatus >= 400 && a.httpStatus < 500;
             log.warning(refused
                     ? "A Rivoo recusou o pedido de pareamento (HTTP " + ((ApiException) e).httpStatus + "); tentando de novo."
                     : NETWORK_WARNING);

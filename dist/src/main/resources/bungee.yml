@@ -1,0 +1,5 @@
+name: Rivoo
+version: '${version}'
+main: dev.rivoo.minecraft.bungee.RivooBungee
+author: Rivoo
+description: Venda de itens via Pix com a Rivoo

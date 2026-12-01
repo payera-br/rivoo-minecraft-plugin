@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.delivery;
 
+import dev.rivoo.minecraft.core.J8;
+
 import dev.rivoo.minecraft.core.api.AckResult;
 import dev.rivoo.minecraft.core.api.AgentOrder;
 import dev.rivoo.minecraft.core.api.ApiException;
@@ -29,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Logger;
 
@@ -69,7 +72,7 @@ public final class DeliveryEngine {
     /** Runs executados cujo ack ainda não foi confirmado: se voltarem da fila, só recebem o ack guardado. */
     final AckStore acks;
     /** Quem está online (lido na thread do jogo a cada segundo), para a consulta da fila. */
-    private volatile List<OnlinePlayer> online = List.of();
+    private volatile List<OnlinePlayer> online = J8.list();
 
     public DeliveryEngine(RivooApi api, PurchaseStore store, Catalog catalog, Scheduler scheduler, Players players,
                           CommandRunner commands, PurchaseView view, DeliveryConfig config, AckStore acks,
@@ -96,7 +99,7 @@ public final class DeliveryEngine {
         track(scheduler.repeatSync(this::refreshOnline, Duration.ofSeconds(1)));
         scheduler.async(this::flushStoredAcks);
         poller = new CommandPoller(api, config.commandWaitSeconds(), scheduler, () -> online, this::runCommands,
-                this::forgetAcked, this::warnSlots, log, clock, this::markRevoked, this::flushStoredAcks);
+                this::settle, this::forgetAcked, this::warnSlots, log, clock, this::markRevoked, this::flushStoredAcks);
         track(scheduler.repeatAsync(poller, config.commandInterval()));
         OrderPoller orders = new OrderPoller(api, store,
                 p -> scheduler.sync(() -> confirmPaid(p)),
@@ -177,11 +180,18 @@ public final class DeliveryEngine {
 
     /** Thread do jogo. Quem tem comando esperando espaço no inventário (a Rivoo diz quem). */
     void warnSlots(List<CommandPage.SlotWait> waits) {
+        Map<UUID, Integer> now = new java.util.HashMap<>();
         for (CommandPage.SlotWait w : waits) {
             UUID player = playerOf(new CommandRun("", "", w.uuid(), w.name(), true, w.requiredSlots()));
-            if (player != null && players.isOnline(player)) warnSlots(player, w.requiredSlots());
+            if (player == null || !players.isOnline(player)) continue;
+            warnSlots(player, w.requiredSlots());
+            now.merge(player, w.requiredSlots(), Math::min);
         }
+        needSlots = now;
     }
+
+    /** Quem espera espaço no inventário (e quantos, no mínimo), da última consulta. */
+    private volatile Map<UUID, Integer> needSlots = java.util.Collections.emptyMap();
 
     /** Avisa o jogador que falta espaço, no máximo uma vez a cada 5 minutos. */
     private void warnSlots(UUID player, int slots) {
@@ -221,12 +231,37 @@ public final class DeliveryEngine {
         });
     }
 
+    /**
+     * Thread do jogo, quando um jogador entra: a fila é consultada de novo na hora com ele na lista, para
+     * o que espera por ele chegar em segundos (não quando a consulta aberta vencer).
+     */
+    public void playerJoined() {
+        refreshOnline();
+        CommandPoller p = poller;
+        if (p != null && !stopped && !revoked.get()) p.kick();
+    }
+
     /** Thread do jogo. */
     void refreshOnline() {
         try {
-            online = List.copyOf(players.online());
+            online = J8.copyOf(players.online());
         } catch (RuntimeException e) {
             log.fine("Falha ao ler os jogadores online: " + e);
+            return;
+        }
+        CommandPoller current = poller;
+        if (current != null) current.interruptIfDue();
+        // Quem esperava espaço e liberou: a fila é consultada na hora (não quando a consulta aberta vencer).
+        Map<UUID, Integer> waiting = needSlots;
+        if (waiting.isEmpty()) return;
+        for (OnlinePlayer p : online) {
+            Integer need = waiting.get(p.uuid());
+            if (need != null && p.freeSlots() >= need) {
+                needSlots = java.util.Collections.emptyMap();
+                CommandPoller poller = this.poller;
+                if (poller != null && !stopped && !revoked.get()) poller.kick();
+                return;
+            }
         }
     }
 
@@ -273,7 +308,10 @@ public final class DeliveryEngine {
         boolean canExecute = acks.healthy() || acks.retrySave();
         boolean reported = false;
         // One "arrived" message per (player, product) in a batch, even when the item runs several commands.
-        Set<String> announced = new java.util.HashSet<>();
+        Set<String> announced = ConcurrentHashMap.newKeySet();
+        // Plugins with a command in this batch whose answer comes later: their next command waits.
+        Set<String> answering = new java.util.HashSet<>();
+        boolean deferred = false;
         for (CommandRun run : runs) {
             Optional<AckResult> done = acks.get(run.id());
             if (done.isPresent()) { // executado antes, mas o ack não chegou
@@ -297,14 +335,25 @@ public final class DeliveryEngine {
                     continue; // sem ack: volta na próxima consulta
                 }
             }
-            AckResult result = execute(run);
-            if (result.ok() && run.product() != null && player != null
-                    && announced.add(player + "|" + run.product())) {
-                players.message(player, "§aSeu " + run.product() + " chegou!");
+            String replier = commands.replier(run.command());
+            if (replier != null && answering.contains(replier)) {
+                deferred = true; // sem ack: vem na próxima consulta, logo depois deste ack
+                continue;
+            }
+            CommandRunner.Outcome out = execute(run);
+            AckResult result = ackOf(run, out);
+            if (out.late() != null) {
+                // Rodou; o resultado final (e o "chegou!") espera a resposta do plugin, antes do ack.
+                if (replier != null) answering.add(replier);
+                late.put(run.id(), new Late(run, player, announced, out.late()));
+            } else if (result.ok()) {
+                announce(player, run.product(), announced);
             }
             ackable.add(result); // it ran, so it is acked even if it could not be stored
             if (!acks.put(result)) canExecute = false; // the rest of the batch stays queued
         }
+        CommandPoller p = poller;
+        if (deferred && p != null) p.again();
         return ackable;
     }
 
@@ -312,19 +361,119 @@ public final class DeliveryEngine {
      * Falha não se resolve repetindo sozinha: vai para a Rivoo como falha (o pedido mostra "Entrega
      * falhou" e o painel tenta de novo) e a fila segue.
      */
-    private AckResult execute(CommandRun run) {
+    private CommandRunner.Outcome execute(CommandRun run) {
         try {
             CommandRunner.Outcome out = commands.run(run.command());
-            if (out == null || out.error() == null) {
-                log.info("Comando executado: " + run.id() + " " + run.command());
-                return AckResult.ok(run.id(), out == null ? null : out.output());
-            }
-            log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
-            return AckResult.failed(run.id(), out.error(), out.output());
+            if (out == null) out = CommandRunner.Outcome.ok(null);
+            if (out.error() == null) log.info("Comando executado: " + run.id() + " " + run.command());
+            else log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + out.error());
+            return out;
         } catch (RuntimeException e) {
             log.warning("Comando falhou (" + run.id() + ", " + run.command() + "): " + e);
-            return AckResult.failed(run.id(), e.getClass().getSimpleName() + ": " + e.getMessage());
+            // A causa mais funda diz o motivo ("Unknown item ..."); a de fora só diz que o comando estourou.
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            String why = root.getMessage() != null ? root.getMessage() : e.getMessage();
+            return CommandRunner.Outcome.failed(root.getClass().getSimpleName() + ": " + why, null);
         }
+    }
+
+    private static AckResult ackOf(CommandRun run, CommandRunner.Outcome out) {
+        return out.error() == null ? AckResult.ok(run.id(), out.output()) : AckResult.failed(run.id(), out.error(), out.output());
+    }
+
+    /** Thread do jogo. "Seu X chegou!", uma vez por (jogador, produto) no lote. */
+    private void announce(UUID player, String product, Set<String> announced) {
+        if (product == null || player == null || !announced.add(player + "|" + product)) return;
+        players.message(player, "§aSeu " + product + " chegou!");
+    }
+
+    /** Quanto o ack de um lote espera, no máximo, pelas respostas tardias. */
+    static final Duration LATE_MAX = Duration.ofSeconds(5);
+
+    /** Um comando que rodou e cujo plugin ainda vai responder. */
+    private static final class Late {
+        private final CommandRun run;
+        private final UUID player;
+        private final Set<String> announced;
+        private final CompletableFuture<CommandRunner.Outcome> outcome;
+
+        public Late(CommandRun run, UUID player, Set<String> announced, CompletableFuture<CommandRunner.Outcome> outcome) {
+            this.run = run;
+            this.player = player;
+            this.announced = announced;
+            this.outcome = outcome;
+        }
+
+        public CommandRun run() {
+            return run;
+        }
+
+        public UUID player() {
+            return player;
+        }
+
+        public Set<String> announced() {
+            return announced;
+        }
+
+        public CompletableFuture<CommandRunner.Outcome> outcome() {
+            return outcome;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Late)) return false;
+            Late o = (Late) other;
+            return java.util.Objects.equals(run, o.run) && java.util.Objects.equals(player, o.player) && java.util.Objects.equals(announced, o.announced) && java.util.Objects.equals(outcome, o.outcome);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(run, player, announced, outcome);
+        }
+
+        @Override
+        public String toString() {
+            return "Late[" + "run=" + run + ", " + "player=" + player + ", " + "announced=" + announced + ", " + "outcome=" + outcome + "]";
+        }
+    }
+
+    private final Map<String, Late> late = new ConcurrentHashMap<>();
+
+    /**
+     * Thread assíncrona, antes do ack. Troca o resultado provisório dos comandos com resposta tardia
+     * pelo final (esperando até {@link #LATE_MAX} pelo lote todo) e o grava em acks.json. Sem resposta a
+     * tempo, vale o provisório: o comando rodou.
+     */
+    List<AckResult> settle(List<AckResult> ackable) {
+        if (late.isEmpty()) return ackable;
+        long deadline = System.nanoTime() + LATE_MAX.toNanos();
+        List<AckResult> out = new ArrayList<>(ackable.size());
+        for (AckResult r : ackable) {
+            Late l = late.remove(r.id());
+            if (l == null) {
+                out.add(r);
+                continue;
+            }
+            AckResult result = r;
+            try {
+                CommandRunner.Outcome o = l.outcome().get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
+                if (o != null) result = ackOf(l.run(), o);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (Exception e) {
+                log.fine("Sem resposta do plugin a tempo para " + r.id() + "; vale o resultado de quando rodou");
+            }
+            if (result != r) {
+                acks.put(result);
+                if (!result.ok()) log.warning("Comando falhou (" + r.id() + ", " + l.run().command() + "): " + result.error());
+            }
+            if (result.ok()) scheduler.sync(() -> announce(l.player(), l.run().product(), l.announced()));
+            out.add(result);
+        }
+        return out;
     }
 
     void forgetAcked(List<String> runIds) {
@@ -357,7 +506,7 @@ public final class DeliveryEngine {
 
     /** O Pix vence antes do pedido: passado o vencimento (com tolerância), some da tela mesmo sem a API. */
     void expireLocally() {
-        var now = clock.instant();
+        Instant now = clock.instant();
         for (Purchase p : store.inState(State.PENDING)) {
             if (now.isAfter(p.expiresAt.plus(LOCAL_EXPIRY_GRACE)) && store.transition(p, State.PENDING, State.EXPIRED)) {
                 log.info("Expirado: " + p.chargeId);
@@ -382,7 +531,7 @@ public final class DeliveryEngine {
     public CompletableFuture<BuyResult> buy(UUID playerId, String playerName, String sku, String giftTo) {
         if (!catalogLoaded) return CompletableFuture.completedFuture(new BuyResult.Failed(STARTING));
         Optional<Product> product = catalog.find(sku);
-        if (product.isEmpty()) return CompletableFuture.completedFuture(new BuyResult.UnknownProduct(sku));
+        if (!product.isPresent()) return CompletableFuture.completedFuture(new BuyResult.UnknownProduct(sku));
         if (giftTo != null && !product.get().giftable()) {
             return CompletableFuture.completedFuture(new BuyResult.Failed(NOT_GIFTABLE));
         }
@@ -416,7 +565,7 @@ public final class DeliveryEngine {
                 } else {
                     Purchase purchase = store.newPurchase(order, playerId, playerName, sku);
                     List<Purchase> superseded = store.inState(State.PENDING).stream()
-                            .filter(old -> old.playerId.equals(playerId)).toList();
+                            .filter(old -> old.playerId.equals(playerId)).collect(java.util.stream.Collectors.toList());
                     if (store.add(purchase)) {
                         log.info("Pedido criado: " + order.id() + " (" + playerName + ", " + sku + ")");
                         outcome = new BuyResult.Created(purchase, sold, superseded);

@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.catalog;
 
+import dev.rivoo.minecraft.core.J8;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +32,7 @@ public final class Catalog {
     }
 
     public List<Product> all() {
-        return List.copyOf(bySku.values());
+        return J8.copyOf(bySku.values());
     }
 
     public List<String> skus() {

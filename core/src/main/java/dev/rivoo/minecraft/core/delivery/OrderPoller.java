@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.delivery;
 
+import dev.rivoo.minecraft.core.J8;
+
 import dev.rivoo.minecraft.core.api.ApiException;
 import dev.rivoo.minecraft.core.api.RivooApi;
 import dev.rivoo.minecraft.core.purchase.Purchase;
@@ -23,8 +25,8 @@ import java.util.logging.Logger;
 public final class OrderPoller implements Runnable {
     /** Margem após o vencimento do Pix antes de desistir: o pagamento pode ser compensado no limite. */
     static final Duration EXPIRY_GRACE = Duration.ofMinutes(2);
-    private static final Set<String> PAID = Set.of("PAID", "PARTIALLY_REFUNDED", "REFUNDED");
-    private static final Set<String> DEAD = Set.of("EXPIRED", "CANCELED");
+    private static final Set<String> PAID = J8.set("PAID", "PARTIALLY_REFUNDED", "REFUNDED");
+    private static final Set<String> DEAD = J8.set("EXPIRED", "CANCELED");
 
     private final RivooApi api;
     private final PurchaseStore store;

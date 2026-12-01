@@ -1,0 +1,1 @@
+{"id":"rivoo","name":"Rivoo","version":"${version}","description":"Venda de itens via Pix com a Rivoo","url":"https://rivoo.gg","authors":["Rivoo"],"dependencies":[],"main":"dev.rivoo.minecraft.velocity.RivooVelocity"}

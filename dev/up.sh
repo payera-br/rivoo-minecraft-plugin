@@ -7,12 +7,12 @@ cd "$(dirname "$0")/.."
 
 echo "==> Compilando o plugin"
 docker run --rm -u "$(id -u):$(id -g)" -e GRADLE_USER_HOME=/home/gradle/project/.gradle \
-  -v "$PWD":/home/gradle/project -w /home/gradle/project gradle:8.12-jdk21 ./gradlew :paper:build --no-daemon -q
+  -v "$PWD":/home/gradle/project -w /home/gradle/project gradle:8.12-jdk21 ./gradlew :dist:build -x test --no-daemon -q
 
 echo "==> Instalando no servidor"
 mkdir -p server/plugins/Rivoo
 rm -f server/plugins/rivoo-minecraft-poc-*.jar server/plugins/rivoo-minecraft-paper-*.jar
-cp paper/build/libs/rivoo-minecraft-paper-*.jar server/plugins/
+cp dist/build/libs/rivoo-minecraft-*.jar server/plugins/
 CONFIG=server/plugins/Rivoo/config.yml
 if [ ! -f "$CONFIG" ]; then
   # O servidor conecta pelo código de pareamento que aparece no console; só a URL da API muda.

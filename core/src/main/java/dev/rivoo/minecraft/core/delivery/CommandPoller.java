@@ -30,6 +30,8 @@ public final class CommandPoller implements Runnable {
     private final int waitSeconds;
     private final Scheduler scheduler;
     private final Function<List<CommandRun>, List<AckResult>> runSync;
+    /** Thread assíncrona: o resultado final dos comandos cuja resposta chega depois (antes do ack). */
+    private final java.util.function.UnaryOperator<List<AckResult>> settle;
     private final Supplier<List<OnlinePlayer>> online;
     private final Consumer<List<CommandPage.SlotWait>> onNeedSlots;
     private final Consumer<List<String>> onAcked;
@@ -39,10 +41,17 @@ public final class CommandPoller implements Runnable {
     private final Runnable flushAcks;
     private volatile boolean stopped;
     private final AtomicBoolean busy = new AtomicBoolean(false);
+    /** Alguém entrou durante a consulta: a próxima sai assim que esta terminar, sem esperar o intervalo. */
+    private volatile boolean kicked;
+    /** Pedida uma interrupção que esperou: no máximo uma por {@link #KICK_EVERY} (vários entrando juntos). */
+    private volatile boolean interruptWanted;
+    private volatile Instant lastInterrupt = Instant.EPOCH;
+    static final java.time.Duration KICK_EVERY = java.time.Duration.ofSeconds(1);
     private volatile Instant backoffUntil = Instant.EPOCH;
     private volatile long backoffSeconds = 5;
     public CommandPoller(RivooApi api, int waitSeconds, Scheduler scheduler, Supplier<List<OnlinePlayer>> online,
-                         Function<List<CommandRun>, List<AckResult>> runSync, Consumer<List<String>> onAcked,
+                         Function<List<CommandRun>, List<AckResult>> runSync,
+                         java.util.function.UnaryOperator<List<AckResult>> settle, Consumer<List<String>> onAcked,
                          Consumer<List<CommandPage.SlotWait>> onNeedSlots, Logger log, Clock clock,
                          Runnable onUnauthorized, Runnable flushAcks) {
         this.flushAcks = flushAcks;
@@ -54,12 +63,44 @@ public final class CommandPoller implements Runnable {
         this.waitSeconds = waitSeconds;
         this.scheduler = scheduler;
         this.runSync = runSync;
+        this.settle = settle;
         this.log = log;
         this.clock = clock;
     }
 
     boolean busy() {
         return busy.get();
+    }
+
+    /**
+     * Quem está online mudou (um jogador entrou): a consulta aberta levou a lista velha e a Rivoo só
+     * devolveria o que é dele quando ela vencesse. Encerra essa consulta e manda outra na hora.
+     */
+    public void kick() {
+        if (stopped) return;
+        kicked = true;
+        interruptWanted = true;
+        interruptIfDue();
+    }
+
+    /**
+     * Interrompe a consulta aberta se alguém pediu e já passou {@link #KICK_EVERY} da última vez: um
+     * servidor reiniciando (todo mundo entra junto) faz uma consulta por segundo, não uma por jogador.
+     * O motor chama a cada segundo.
+     */
+    void interruptIfDue() {
+        if (stopped || !interruptWanted) return;
+        Instant now = clock.instant();
+        if (now.isBefore(lastInterrupt.plus(KICK_EVERY))) return;
+        interruptWanted = false;
+        lastInterrupt = now;
+        api.interruptPoll();
+        if (!busy.get()) scheduler.async(this);
+    }
+
+    /** A próxima consulta sai logo depois do ack desta (há comando adiado esperando), sem o intervalo. */
+    void again() {
+        kicked = true;
     }
 
     /** Motor parado ou trocado: uma consulta ainda aberta (long-poll) não executa nada ao voltar. */
@@ -71,6 +112,8 @@ public final class CommandPoller implements Runnable {
     public void run() {
         if (stopped) return;
         if (clock.instant().isBefore(backoffUntil) || !busy.compareAndSet(false, true)) return;
+        kicked = false;
+        interruptWanted = false; // esta consulta já leva a lista nova
         boolean handedOff = false;
         try {
             // Stored acks go out every cycle: a run the API expired or canceled never comes back in the queue.
@@ -100,7 +143,19 @@ public final class CommandPoller implements Runnable {
             long wait = backOff(0);
             log.warning("Falha consultando a fila de comandos: " + e + ". Pausando por " + wait + "s");
         } finally {
-            if (!handedOff) busy.set(false);
+            if (!handedOff) release();
+        }
+    }
+
+    /** Libera a próxima consulta; se alguém entrou enquanto esta estava aberta, ela sai já. */
+    private void release() {
+        busy.set(false);
+        if (kicked && !stopped) {
+            try {
+                scheduler.async(this);
+            } catch (RuntimeException e) {
+                log.fine("Consulta extra não agendada: " + e);
+            }
         }
     }
 
@@ -116,7 +171,7 @@ public final class CommandPoller implements Runnable {
     private void runAndAck(CommandPage page) {
         List<CommandRun> runs = page.runs();
         if (stopped) {
-            busy.set(false);
+            release();
             return;
         }
         List<AckResult> ackable;
@@ -124,30 +179,31 @@ public final class CommandPoller implements Runnable {
             ackable = runSync.apply(runs);
         } catch (RuntimeException e) {
             log.warning("Falha ao executar comandos da fila: " + e);
-            busy.set(false);
+            release();
             return;
         }
         if (ackable.isEmpty()) {
-            busy.set(false); // o jogador saiu entre a consulta e a execução: fica na fila
+            release(); // o jogador saiu entre a consulta e a execução: fica na fila
             return;
         }
         try {
             scheduler.async(() -> {
                 try {
                     // A page holds at most PAGE (100) runs, the API's ack limit; chunked anyway.
-                    for (List<AckResult> chunk : DeliveryEngine.chunks(ackable)) onAcked.accept(api.ackCommands(chunk));
+                    List<AckResult> results = settle.apply(ackable);
+                    for (List<AckResult> chunk : DeliveryEngine.chunks(results)) onAcked.accept(api.ackCommands(chunk));
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 } catch (Exception e) {
                     // sem ack o run volta na próxima consulta e recebe o ack guardado (acks.json), sem rodar de novo
                     log.warning("Falha no ack de " + ackable.size() + " comando(s): " + e.getMessage());
                 } finally {
-                    busy.set(false);
+                    release();
                 }
             });
         } catch (RuntimeException e) {
             log.warning("Falha ao agendar o ack de " + ackable.size() + " comando(s): " + e);
-            busy.set(false);
+            release();
         }
     }
 }
