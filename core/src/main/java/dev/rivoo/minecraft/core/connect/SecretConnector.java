@@ -17,10 +17,76 @@ public final class SecretConnector {
     public static final String REJECTED = "Chave inválida ou revogada (a chave começa com rck_); gere outra no painel.";
     public static final String UNREACHABLE = "Não foi possível falar com a Rivoo; nada mudou.";
 
-    public sealed interface Result permits Connected, Rejected, Unreachable {}
-    public record Connected(ServerInfo info) implements Result {}
-    public record Rejected() implements Result {}
-    public record Unreachable() implements Result {}
+    public interface Result {}
+    public static final class Connected implements Result  {
+        private final ServerInfo info;
+
+        public Connected(ServerInfo info) {
+            this.info = info;
+        }
+
+        public ServerInfo info() {
+            return info;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Connected)) return false;
+            Connected o = (Connected) other;
+            return java.util.Objects.equals(info, o.info);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(info);
+        }
+
+        @Override
+        public String toString() {
+            return "Connected[" + "info=" + info + "]";
+        }
+    }
+    public static final class Rejected implements Result  {
+
+        public Rejected() {
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Rejected;
+        }
+
+        @Override
+        public int hashCode() {
+            return Rejected.class.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return "Rejected[]";
+        }
+    }
+    public static final class Unreachable implements Result  {
+
+        public Unreachable() {
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Unreachable;
+        }
+
+        @Override
+        public int hashCode() {
+            return Unreachable.class.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return "Unreachable[]";
+        }
+    }
 
     private final Function<String, RivooApi> apiFor;
     private final KeyFile keyFile;

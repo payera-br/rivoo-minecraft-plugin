@@ -34,7 +34,7 @@ public final class ApiException extends IOException {
 
     private static JsonObject parse(String body) {
         try {
-            return body == null ? null : JsonParser.parseString(body).getAsJsonObject();
+            return body == null ? null : new JsonParser().parse(body).getAsJsonObject();
         } catch (RuntimeException e) {
             return null;
         }

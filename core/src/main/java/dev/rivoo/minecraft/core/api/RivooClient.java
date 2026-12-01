@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.api;
 
+import dev.rivoo.minecraft.core.J8;
+
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -8,11 +10,12 @@ import com.google.gson.JsonParser;
 import dev.rivoo.minecraft.core.catalog.Product;
 
 import java.io.IOException;
-import java.net.URI;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.net.URLEncoder;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -20,7 +23,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
-import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -34,14 +37,14 @@ public final class RivooClient implements RivooApi, PairingApi {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Gson GSON = new Gson();
 
-    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private static final int CONNECT_TIMEOUT_MS = 5000;
     private final String baseUrl;
     private final String apiKey;
     private final String pluginVersion;
     /** A consulta da fila aberta agora, para {@link #interruptPoll()}. */
-    private volatile java.util.concurrent.CompletableFuture<HttpResponse<String>> openPoll;
-    /** A consulta que {@link #interruptPoll()} encerrou (o HttpClient a falha com IOException, não só cancela). */
-    private volatile java.util.concurrent.CompletableFuture<HttpResponse<String>> interrupted;
+    private volatile HttpURLConnection openPoll;
+    /** A consulta que {@link #interruptPoll()} encerrou: a leitura dela falha com IOException. */
+    private volatile HttpURLConnection interrupted;
 
     public RivooClient(String baseUrl, String apiKey) {
         this(baseUrl, apiKey, null);
@@ -56,8 +59,10 @@ public final class RivooClient implements RivooApi, PairingApi {
     /** sha256 em hex minúsculo, como a Rivoo compara os hashes do pareamento. */
     public static String sha256Hex(String value) {
         try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder(digest.length * 2);
+            for (byte b : digest) hex.append(Character.forDigit((b >> 4) & 0xf, 16)).append(Character.forDigit(b & 0xf, 16));
+            return hex.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
@@ -135,7 +140,7 @@ public final class RivooClient implements RivooApi, PairingApi {
                 if (sku == null) continue;
                 String name = str(o, "name");
                 boolean giftable = o.has("giftable") && !o.get("giftable").isJsonNull() && o.get("giftable").getAsBoolean();
-                products.add(new Product(sku, name == null ? sku : name, cents(obj(o, "price")), List.of(), str(o, "icon"), giftable));
+                products.add(new Product(sku, name == null ? sku : name, cents(obj(o, "price")), J8.list(), str(o, "icon"), giftable));
             }
         }
         return products;
@@ -159,7 +164,7 @@ public final class RivooClient implements RivooApi, PairingApi {
 
     @Override
     public String orderStatus(String orderId) throws IOException, InterruptedException {
-        JsonObject data = send(authed("/v1/agent/orders/" + URLEncoder.encode(orderId, StandardCharsets.UTF_8))
+        JsonObject data = send(authed("/v1/agent/orders/" + encode(orderId))
                 .GET().build());
         return str(data, "status");
     }
@@ -180,26 +185,18 @@ public final class RivooClient implements RivooApi, PairingApi {
         }
         body.add("players", players);
         // Long-poll: a requisição pode ficar aberta waitSeconds; o timeout tem que passar disso.
-        HttpRequest req = post("/v1/agent/commands", body)
+        Req req = post("/v1/agent/commands", body)
                 .header("Authorization", "Bearer " + apiKey)
                 .timeout(TIMEOUT.plusSeconds(waitSeconds))
                 .build();
-        var call = http.sendAsync(req, HttpResponse.BodyHandlers.ofString());
-        openPoll = call;
-        HttpResponse<String> res;
+        JsonObject page;
         try {
-            res = call.get();
-        } catch (java.util.concurrent.CancellationException e) {
-            return new CommandPage(List.of(), false, List.of()); // interrompida: a próxima vai na hora
-        } catch (java.util.concurrent.ExecutionException e) {
-            if (interrupted == call || call.isCancelled()) return new CommandPage(List.of(), false, List.of());
-            Throwable cause = e.getCause();
-            if (cause instanceof IOException io) throw io;
-            throw new IOException(cause == null ? e.toString() : cause.toString(), cause);
-        } finally {
-            if (openPoll == call) openPoll = null;
+            page = send(req, true);
+        } catch (IOException e) {
+            // Interrompida (alguém entrou): volta vazia e a próxima vai na hora, sem pausa.
+            if (req.conn != null && interrupted == req.conn) return new CommandPage(new ArrayList<CommandRun>(), false, new ArrayList<CommandPage.SlotWait>());
+            throw e;
         }
-        JsonObject page = parse(res);
         List<CommandRun> runs = new ArrayList<>();
         for (JsonElement el : page.getAsJsonArray("data")) {
             JsonObject o = el.getAsJsonObject();
@@ -225,8 +222,8 @@ public final class RivooClient implements RivooApi, PairingApi {
 
     @Override
     public List<Pending> pending(UUID uuid, String name) throws IOException, InterruptedException {
-        String query = "?uuid=" + URLEncoder.encode(uuid.toString(), StandardCharsets.UTF_8)
-                + "&name=" + URLEncoder.encode(name == null ? "" : name, StandardCharsets.UTF_8);
+        String query = "?uuid=" + encode(uuid.toString())
+                + "&name=" + encode(name == null ? "" : name);
         return pendingOf(send(authed("/v1/agent/pending" + query).GET().build()));
     }
 
@@ -238,7 +235,7 @@ public final class RivooClient implements RivooApi, PairingApi {
             if (!el.isJsonObject()) continue;
             JsonObject o = el.getAsJsonObject();
             String product = str(o, "product");
-            if (product == null || product.isBlank()) continue;
+            if (product == null || J8.isBlank(product)) continue;
             int slots = o.has("requiredSlots") && !o.get("requiredSlots").isJsonNull()
                     ? o.get("requiredSlots").getAsInt() : 0;
             out.add(new Pending(product, slots));
@@ -264,7 +261,7 @@ public final class RivooClient implements RivooApi, PairingApi {
                 .build());
         // ignored = já não estava pendente nesta conexão (ack repetido, cancelado): também sai da fila.
         List<String> done = new ArrayList<>();
-        for (String key : List.of("acked", "ignored")) {
+        for (String key : J8.list("acked", "ignored")) {
             if (res.has(key)) res.getAsJsonArray(key).forEach(e -> done.add(e.getAsString()));
         }
         return done;
@@ -272,45 +269,120 @@ public final class RivooClient implements RivooApi, PairingApi {
 
     // ---- HTTP ----
 
-    private HttpRequest.Builder request(String path) {
-        return HttpRequest.newBuilder(URI.create(baseUrl + path))
-                .timeout(TIMEOUT)
+    /** Uma requisição (HttpURLConnection: existe em todo Java desde o 8). */
+    static final class Req {
+        final String url;
+        final Map<String, String> headers = new LinkedHashMap<>();
+        String method = "GET";
+        String body;
+        Duration timeout = TIMEOUT;
+        volatile HttpURLConnection conn;
+
+        Req(String url) {
+            this.url = url;
+        }
+
+        Req header(String name, String value) {
+            headers.put(name, value);
+            return this;
+        }
+
+        Req timeout(Duration t) {
+            timeout = t;
+            return this;
+        }
+
+        Req GET() {
+            method = "GET";
+            return this;
+        }
+
+        Req build() {
+            return this;
+        }
+    }
+
+    private Req request(String path) {
+        return new Req(baseUrl + path)
                 .header("Accept", "application/json")
                 .header("User-Agent", "RivooMinecraft/" + (pluginVersion == null ? "dev" : pluginVersion));
     }
 
-    private HttpRequest.Builder authed(String path) {
+    private Req authed(String path) {
         return request(path).header("Authorization", "Bearer " + apiKey);
     }
 
-    private HttpRequest.Builder post(String path, JsonObject body) {
-        return request(path)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()));
+    private Req post(String path, JsonObject body) {
+        Req r = request(path).header("Content-Type", "application/json");
+        r.method = "POST";
+        r.body = body.toString();
+        return r;
     }
 
+    /** Fecha a conexão da consulta aberta (de outra thread): a leitura dela falha e ela volta vazia. */
     @Override
     public void interruptPoll() {
-        var call = openPoll;
-        if (call == null) return;
-        interrupted = call;
-        call.cancel(true);
+        HttpURLConnection conn = openPoll;
+        if (conn == null) return;
+        interrupted = conn;
+        conn.disconnect();
     }
 
-    private JsonObject send(HttpRequest req) throws IOException, InterruptedException {
-        return parse(http.send(req, HttpResponse.BodyHandlers.ofString()));
+    private JsonObject send(Req req) throws IOException {
+        return send(req, false);
     }
 
-    private static JsonObject parse(HttpResponse<String> res) throws IOException {
-        if (res.statusCode() / 100 != 2) {
-            long retryAfter = res.headers().firstValue("retry-after").map(RivooClient::parseLongOrZero).orElse(0L);
-            throw new ApiException(res.statusCode(), res.body(), retryAfter);
-        }
-        if (res.statusCode() == 204 || res.body() == null || res.body().isBlank()) return new JsonObject();
+    private JsonObject send(Req req, boolean poll) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(req.url).openConnection();
+        req.conn = conn;
+        if (poll) openPoll = conn;
         try {
-            return JsonParser.parseString(res.body()).getAsJsonObject();
-        } catch (RuntimeException e) {
-            throw new IOException("Resposta inválida da API (HTTP " + res.statusCode() + ")", e);
+            conn.setRequestMethod(req.method);
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout((int) Math.min(Integer.MAX_VALUE, req.timeout.toMillis()));
+            conn.setUseCaches(false);
+            conn.setInstanceFollowRedirects(false);
+            for (Map.Entry<String, String> h : req.headers.entrySet()) conn.setRequestProperty(h.getKey(), h.getValue());
+            if (req.body != null) {
+                byte[] bytes = req.body.getBytes(StandardCharsets.UTF_8);
+                conn.setDoOutput(true);
+                conn.setFixedLengthStreamingMode(bytes.length);
+                try (OutputStream out = conn.getOutputStream()) {
+                    out.write(bytes);
+                }
+            }
+            int status = conn.getResponseCode();
+            InputStream in = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            String text = in == null ? "" : readAll(in);
+            if (status / 100 != 2) {
+                throw new ApiException(status, text, parseLongOrZero(conn.getHeaderField("Retry-After")));
+            }
+            if (status == 204 || text.trim().isEmpty()) return new JsonObject();
+            try {
+                return new JsonParser().parse(text).getAsJsonObject();
+            } catch (RuntimeException e) {
+                throw new IOException("Resposta inválida da API (HTTP " + status + ")", e);
+            }
+        } finally {
+            if (poll && openPoll == conn) openPoll = null;
+        }
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        try (InputStream s = in) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            byte[] chunk = new byte[8192];
+            int n;
+            while ((n = s.read(chunk)) != -1) buf.write(chunk, 0, n);
+            return new String(buf.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static String encode(String s) {
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -369,7 +441,7 @@ public final class RivooClient implements RivooApi, PairingApi {
 
     private static long parseLongOrZero(String s) {
         try {
-            return Long.parseLong(s.trim());
+            return s == null ? 0L : Long.parseLong(s.trim());
         } catch (NumberFormatException e) {
             return 0L;
         }

@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.platform;
 
+import dev.rivoo.minecraft.core.J8;
+
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,7 +23,7 @@ public interface Players {
 
     /** Thread do jogo. Quem está online agora, com os espaços livres de cada um. */
     default java.util.List<dev.rivoo.minecraft.core.api.OnlinePlayer> online() {
-        return java.util.List.of();
+        return java.util.Collections.emptyList();
     }
 
     /** Mensagem no chat do jogador online; nada se offline. */

@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.delivery;
 
+import dev.rivoo.minecraft.core.J8;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -89,7 +91,7 @@ public final class AckStore {
     private void load() {
         if (!Files.exists(file)) return;
         try {
-            JsonArray list = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonArray();
+            JsonArray list = new JsonParser().parse(J8.readString(file)).getAsJsonArray();
             for (JsonElement el : list) {
                 JsonObject o = el.getAsJsonObject();
                 String id = o.get("id").getAsString();

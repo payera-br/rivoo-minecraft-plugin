@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.connect;
 
+import dev.rivoo.minecraft.core.J8;
+
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.FileAttribute;
@@ -17,7 +19,7 @@ public final class KeyFile {
 
     public Optional<String> read() throws IOException {
         if (!Files.exists(path)) return Optional.empty();
-        String key = Files.readString(path).trim();
+        String key = J8.readString(path).trim();
         return key.isEmpty() ? Optional.empty() : Optional.of(key);
     }
 
@@ -30,7 +32,7 @@ public final class KeyFile {
                 ? new FileAttribute<?>[]{PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
                 : new FileAttribute<?>[0];
         Files.createFile(tmp, ownerOnly);
-        Files.writeString(tmp, key.trim() + "\n", StandardCharsets.UTF_8, StandardOpenOption.WRITE,
+        J8.writeString(tmp, key.trim() + "\n", StandardOpenOption.WRITE,
                 StandardOpenOption.TRUNCATE_EXISTING);
         Files.move(tmp, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }

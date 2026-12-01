@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.api;
 
+import dev.rivoo.minecraft.core.J8;
+
 import dev.rivoo.minecraft.core.catalog.Product;
 
 import java.io.IOException;
@@ -52,7 +54,7 @@ public interface RivooApi {
      * APIs antigas sem a rota: lista vazia.
      */
     default List<Pending> pending(UUID uuid, String name) throws IOException, InterruptedException {
-        return List.of();
+        return J8.list();
     }
 
     /** {@code POST /v1/agent/commands/ack} com o resultado de cada um: devolve os ids que saíram da fila. */

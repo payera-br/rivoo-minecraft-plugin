@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.platform;
 
+import dev.rivoo.minecraft.core.J8;
+
 import java.util.concurrent.CompletableFuture;
 
 public interface CommandRunner {
@@ -24,7 +26,47 @@ public interface CommandRunner {
         return null;
     }
 
-    record Outcome(String error, String output, CompletableFuture<Outcome> late) {
+    static final class Outcome {
+        private final String error;
+        private final String output;
+        private final CompletableFuture<Outcome> late;
+
+        public Outcome(String error, String output, CompletableFuture<Outcome> late) {
+            this.error = error;
+            this.output = output;
+            this.late = late;
+        }
+
+        public String error() {
+            return error;
+        }
+
+        public String output() {
+            return output;
+        }
+
+        public CompletableFuture<Outcome> late() {
+            return late;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Outcome)) return false;
+            Outcome o = (Outcome) other;
+            return java.util.Objects.equals(error, o.error) && java.util.Objects.equals(output, o.output) && java.util.Objects.equals(late, o.late);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(error, output, late);
+        }
+
+        @Override
+        public String toString() {
+            return "Outcome[" + "error=" + error + ", " + "output=" + output + ", " + "late=" + late + "]";
+        }
+
         public Outcome(String error, String output) {
             this(error, output, null);
         }
@@ -43,7 +85,8 @@ public interface CommandRunner {
         }
 
         private static String blankToNull(String s) {
-            return s == null || s.isBlank() ? null : s;
+            return s == null || J8.isBlank(s) ? null : s;
         }
+    
     }
 }

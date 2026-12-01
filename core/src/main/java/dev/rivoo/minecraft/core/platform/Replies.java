@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.platform;
 
+import dev.rivoo.minecraft.core.J8;
+
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
@@ -18,8 +20,8 @@ public final class Replies {
      */
     private static final Pattern RED_START = Pattern.compile(
             "^(?:(?:§[lnmok])*§[c4]|(?:\u001B\\[[0-9;]*m)*\u001B\\[(?:[0-9]+;)*(?:31|91)(?:;[0-9]+)*m)", Pattern.CASE_INSENSITIVE);
-    private static final List<String> STARTS = List.of("error", "erro:", "erro ", "[error]", "usage:", "uso:", "unknown or incomplete command");
-    private static final List<String> HAS = List.of(
+    private static final List<String> STARTS = J8.list("error", "erro:", "erro ", "[error]", "usage:", "uso:", "unknown or incomplete command");
+    private static final List<String> HAS = J8.list(
             "player not found", "user not found", "could not be found", "unknown player", "no player was found",
             "jogador não encontrado", "jogador nao encontrado", "não foi encontrado", "nao foi encontrado",
             "unknown or incomplete command", "você não tem permissão", "you do not have permission",
@@ -30,7 +32,7 @@ public final class Replies {
 
     /** Sem as cores (§x e ANSI). */
     public static String plain(String line) {
-        return line == null ? "" : COLOR.matcher(line).replaceAll("").strip();
+        return line == null ? "" : J8.strip(COLOR.matcher(line).replaceAll(""));
     }
 
     /** A primeira linha que é erro (sem cores), ou null. */
@@ -39,7 +41,7 @@ public final class Replies {
             if (r == null) continue;
             String line = plain(r);
             if (line.isEmpty() || line.contains(" issued server command: ")) continue;
-            if (RED_START.matcher(r.strip()).find()) return line;
+            if (RED_START.matcher(J8.strip(r)).find()) return line;
             String low = line.toLowerCase(Locale.ROOT);
             for (String s : STARTS) if (low.startsWith(s)) return line;
             for (String s : HAS) if (low.contains(s)) return line;

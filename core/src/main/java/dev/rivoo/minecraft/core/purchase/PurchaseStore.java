@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.purchase;
 
+import dev.rivoo.minecraft.core.J8;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -39,7 +41,7 @@ public final class PurchaseStore {
     public void load() {
         if (!Files.exists(file)) return;
         try {
-            JsonObject root = JsonParser.parseString(Files.readString(file, StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject root = new JsonParser().parse(J8.readString(file)).getAsJsonObject();
             for (JsonElement el : root.getAsJsonArray("purchases")) {
                 Purchase p = fromJson(el.getAsJsonObject());
                 purchases.put(p.chargeId, p);
@@ -141,7 +143,7 @@ public final class PurchaseStore {
         Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
         try {
             Files.createDirectories(file.getParent());
-            Files.writeString(tmp, root.toString(), StandardCharsets.UTF_8);
+            J8.writeString(tmp, root.toString());
             Files.move(tmp, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             return true;
         } catch (IOException e) {

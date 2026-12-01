@@ -112,6 +112,7 @@ public final class BuyCommand implements TabExecutor {
                 case BuyResult.PayOnSite s -> view.payOnSite(online, s.product(), s.checkoutUrl());
                 case BuyResult.UnknownProduct u -> showProducts(online);
                 case BuyResult.Failed f -> online.sendMessage(Component.text(f.message(), NamedTextColor.RED));
+                default -> { }
             }
         });
         return true;

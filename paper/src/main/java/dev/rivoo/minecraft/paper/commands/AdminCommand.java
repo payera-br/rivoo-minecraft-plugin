@@ -76,7 +76,7 @@ public final class AdminCommand implements TabExecutor {
             String reply = switch (connector.connect(key)) {
                 case SecretConnector.Connected c -> SecretConnector.connectedMessage(c.info());
                 case SecretConnector.Rejected x -> SecretConnector.REJECTED;
-                case SecretConnector.Unreachable x -> SecretConnector.UNREACHABLE;
+                default -> SecretConnector.UNREACHABLE;
             };
             if (rcon) log.info(reply);
             else sender.sendMessage(reply);

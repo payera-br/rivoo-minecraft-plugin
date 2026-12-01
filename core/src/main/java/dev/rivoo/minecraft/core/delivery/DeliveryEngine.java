@@ -1,5 +1,7 @@
 package dev.rivoo.minecraft.core.delivery;
 
+import dev.rivoo.minecraft.core.J8;
+
 import dev.rivoo.minecraft.core.api.AckResult;
 import dev.rivoo.minecraft.core.api.AgentOrder;
 import dev.rivoo.minecraft.core.api.ApiException;
@@ -70,7 +72,7 @@ public final class DeliveryEngine {
     /** Runs executados cujo ack ainda não foi confirmado: se voltarem da fila, só recebem o ack guardado. */
     final AckStore acks;
     /** Quem está online (lido na thread do jogo a cada segundo), para a consulta da fila. */
-    private volatile List<OnlinePlayer> online = List.of();
+    private volatile List<OnlinePlayer> online = J8.list();
 
     public DeliveryEngine(RivooApi api, PurchaseStore store, Catalog catalog, Scheduler scheduler, Players players,
                           CommandRunner commands, PurchaseView view, DeliveryConfig config, AckStore acks,
@@ -189,7 +191,7 @@ public final class DeliveryEngine {
     }
 
     /** Quem espera espaço no inventário (e quantos, no mínimo), da última consulta. */
-    private volatile Map<UUID, Integer> needSlots = Map.of();
+    private volatile Map<UUID, Integer> needSlots = java.util.Collections.emptyMap();
 
     /** Avisa o jogador que falta espaço, no máximo uma vez a cada 5 minutos. */
     private void warnSlots(UUID player, int slots) {
@@ -242,7 +244,7 @@ public final class DeliveryEngine {
     /** Thread do jogo. */
     void refreshOnline() {
         try {
-            online = List.copyOf(players.online());
+            online = J8.copyOf(players.online());
         } catch (RuntimeException e) {
             log.fine("Falha ao ler os jogadores online: " + e);
             return;
@@ -255,7 +257,7 @@ public final class DeliveryEngine {
         for (OnlinePlayer p : online) {
             Integer need = waiting.get(p.uuid());
             if (need != null && p.freeSlots() >= need) {
-                needSlots = Map.of();
+                needSlots = java.util.Collections.emptyMap();
                 CommandPoller poller = this.poller;
                 if (poller != null && !stopped && !revoked.get()) poller.kick();
                 return;
@@ -386,7 +388,53 @@ public final class DeliveryEngine {
     static final Duration LATE_MAX = Duration.ofSeconds(5);
 
     /** Um comando que rodou e cujo plugin ainda vai responder. */
-    private record Late(CommandRun run, UUID player, Set<String> announced, CompletableFuture<CommandRunner.Outcome> outcome) {}
+    private static final class Late {
+        private final CommandRun run;
+        private final UUID player;
+        private final Set<String> announced;
+        private final CompletableFuture<CommandRunner.Outcome> outcome;
+
+        public Late(CommandRun run, UUID player, Set<String> announced, CompletableFuture<CommandRunner.Outcome> outcome) {
+            this.run = run;
+            this.player = player;
+            this.announced = announced;
+            this.outcome = outcome;
+        }
+
+        public CommandRun run() {
+            return run;
+        }
+
+        public UUID player() {
+            return player;
+        }
+
+        public Set<String> announced() {
+            return announced;
+        }
+
+        public CompletableFuture<CommandRunner.Outcome> outcome() {
+            return outcome;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof Late)) return false;
+            Late o = (Late) other;
+            return java.util.Objects.equals(run, o.run) && java.util.Objects.equals(player, o.player) && java.util.Objects.equals(announced, o.announced) && java.util.Objects.equals(outcome, o.outcome);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(run, player, announced, outcome);
+        }
+
+        @Override
+        public String toString() {
+            return "Late[" + "run=" + run + ", " + "player=" + player + ", " + "announced=" + announced + ", " + "outcome=" + outcome + "]";
+        }
+    }
 
     private final Map<String, Late> late = new ConcurrentHashMap<>();
 
@@ -454,7 +502,7 @@ public final class DeliveryEngine {
 
     /** O Pix vence antes do pedido: passado o vencimento (com tolerância), some da tela mesmo sem a API. */
     void expireLocally() {
-        var now = clock.instant();
+        Instant now = clock.instant();
         for (Purchase p : store.inState(State.PENDING)) {
             if (now.isAfter(p.expiresAt.plus(LOCAL_EXPIRY_GRACE)) && store.transition(p, State.PENDING, State.EXPIRED)) {
                 log.info("Expirado: " + p.chargeId);
@@ -479,7 +527,7 @@ public final class DeliveryEngine {
     public CompletableFuture<BuyResult> buy(UUID playerId, String playerName, String sku, String giftTo) {
         if (!catalogLoaded) return CompletableFuture.completedFuture(new BuyResult.Failed(STARTING));
         Optional<Product> product = catalog.find(sku);
-        if (product.isEmpty()) return CompletableFuture.completedFuture(new BuyResult.UnknownProduct(sku));
+        if (!product.isPresent()) return CompletableFuture.completedFuture(new BuyResult.UnknownProduct(sku));
         if (giftTo != null && !product.get().giftable()) {
             return CompletableFuture.completedFuture(new BuyResult.Failed(NOT_GIFTABLE));
         }
@@ -513,7 +561,7 @@ public final class DeliveryEngine {
                 } else {
                     Purchase purchase = store.newPurchase(order, playerId, playerName, sku);
                     List<Purchase> superseded = store.inState(State.PENDING).stream()
-                            .filter(old -> old.playerId.equals(playerId)).toList();
+                            .filter(old -> old.playerId.equals(playerId)).collect(java.util.stream.Collectors.toList());
                     if (store.add(purchase)) {
                         log.info("Pedido criado: " + order.id() + " (" + playerName + ", " + sku + ")");
                         outcome = new BuyResult.Created(purchase, sold, superseded);
