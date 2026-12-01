@@ -5,7 +5,7 @@ plugins {
 subprojects {
     apply(plugin = "java")
     group = "dev.rivoo"
-    version = "1.4.0"
+    version = "1.4.0" // x-release-please-version
 
     repositories {
         mavenCentral()
