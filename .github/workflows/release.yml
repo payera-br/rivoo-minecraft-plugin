@@ -7,7 +7,7 @@ permissions:
   pull-requests: write
 jobs:
   # Mantém aberto o PR de release (versão + CHANGELOG) a partir dos commits
-  # convencionais. O merge desse PR cria a tag e a release.
+  # convencionais. O merge desse PR cria a tag e a release em rascunho.
   release-please:
     runs-on: ubuntu-latest
     outputs:
@@ -18,7 +18,8 @@ jobs:
         uses: googleapis/release-please-action@v4
 
   # Tag criada com GITHUB_TOKEN não dispara outros workflows, então o jar é
-  # gerado e anexado aqui mesmo, logo depois da release.
+  # gerado e anexado aqui mesmo. A release só é publicada (e vira a latest)
+  # depois do jar anexado: o link latest/download nunca fica sem o arquivo.
   jar:
     needs: release-please
     if: needs.release-please.outputs.created == 'true'
@@ -34,6 +35,9 @@ jobs:
       # Nome fixo além do versionado: o painel da Rivoo baixa sempre
       # releases/latest/download/rivoo-minecraft-paper.jar.
       - run: cp paper/build/libs/rivoo-minecraft-paper-*.jar paper/build/libs/rivoo-minecraft-paper.jar
-      - run: gh release upload "${{ needs.release-please.outputs.tag }}" paper/build/libs/rivoo-minecraft-paper*.jar --clobber
+      - run: |
+          gh release upload "$TAG" paper/build/libs/rivoo-minecraft-paper*.jar --clobber
+          gh release edit "$TAG" --draft=false --latest
         env:
+          TAG: ${{ needs.release-please.outputs.tag }}
           GH_TOKEN: ${{ github.token }}

@@ -6,16 +6,49 @@
       "package-name": "rivoo-minecraft-plugin",
       "changelog-path": "CHANGELOG.md",
       "include-component-in-tag": false,
-      "extra-files": ["build.gradle.kts"],
+      "draft": true,
+      "force-tag-creation": true,
+      "extra-files": [
+        "build.gradle.kts"
+      ],
       "changelog-sections": [
-        { "type": "feat", "section": "Novidades" },
-        { "type": "fix", "section": "Correções" },
-        { "type": "perf", "section": "Desempenho" },
-        { "type": "refactor", "section": "Interno", "hidden": true },
-        { "type": "chore", "section": "Interno", "hidden": true },
-        { "type": "docs", "section": "Docs", "hidden": true },
-        { "type": "test", "section": "Testes", "hidden": true },
-        { "type": "ci", "section": "CI", "hidden": true }
+        {
+          "type": "feat",
+          "section": "Novidades"
+        },
+        {
+          "type": "fix",
+          "section": "Correções"
+        },
+        {
+          "type": "perf",
+          "section": "Desempenho"
+        },
+        {
+          "type": "refactor",
+          "section": "Interno",
+          "hidden": true
+        },
+        {
+          "type": "chore",
+          "section": "Interno",
+          "hidden": true
+        },
+        {
+          "type": "docs",
+          "section": "Docs",
+          "hidden": true
+        },
+        {
+          "type": "test",
+          "section": "Testes",
+          "hidden": true
+        },
+        {
+          "type": "ci",
+          "section": "CI",
+          "hidden": true
+        }
       ]
     }
   }
