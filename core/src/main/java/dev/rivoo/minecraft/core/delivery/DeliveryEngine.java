@@ -178,11 +178,18 @@ public final class DeliveryEngine {
 
     /** Thread do jogo. Quem tem comando esperando espaço no inventário (a Rivoo diz quem). */
     void warnSlots(List<CommandPage.SlotWait> waits) {
+        Map<UUID, Integer> now = new java.util.HashMap<>();
         for (CommandPage.SlotWait w : waits) {
             UUID player = playerOf(new CommandRun("", "", w.uuid(), w.name(), true, w.requiredSlots()));
-            if (player != null && players.isOnline(player)) warnSlots(player, w.requiredSlots());
+            if (player == null || !players.isOnline(player)) continue;
+            warnSlots(player, w.requiredSlots());
+            now.merge(player, w.requiredSlots(), Math::min);
         }
+        needSlots = now;
     }
+
+    /** Quem espera espaço no inventário (e quantos, no mínimo), da última consulta. */
+    private volatile Map<UUID, Integer> needSlots = Map.of();
 
     /** Avisa o jogador que falta espaço, no máximo uma vez a cada 5 minutos. */
     private void warnSlots(UUID player, int slots) {
@@ -238,6 +245,19 @@ public final class DeliveryEngine {
             online = List.copyOf(players.online());
         } catch (RuntimeException e) {
             log.fine("Falha ao ler os jogadores online: " + e);
+            return;
+        }
+        // Quem esperava espaço e liberou: a fila é consultada na hora (não quando a consulta aberta vencer).
+        Map<UUID, Integer> waiting = needSlots;
+        if (waiting.isEmpty()) return;
+        for (OnlinePlayer p : online) {
+            Integer need = waiting.get(p.uuid());
+            if (need != null && p.freeSlots() >= need) {
+                needSlots = Map.of();
+                CommandPoller poller = this.poller;
+                if (poller != null && !stopped && !revoked.get()) poller.kick();
+                return;
+            }
         }
     }
 
