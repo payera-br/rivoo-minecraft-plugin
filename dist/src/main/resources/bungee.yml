@@ -2,4 +2,4 @@ name: Rivoo
 version: '${version}'
 main: dev.rivoo.minecraft.bungee.RivooBungee
 author: Rivoo
-description: Venda de itens via Pix com a Rivoo
+description: Venda VIP, ranks e kits no seu servidor com a Rivoo
