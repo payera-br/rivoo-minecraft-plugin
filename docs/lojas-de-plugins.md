@@ -28,7 +28,7 @@ primeira execução manual (passo 5) é o teste; se falhar, o log do Actions mos
 **Descrição:**
 
 > O jogador digita `/comprar`, escolhe no menu e paga com Pix (pelo QR que aparece num mapa na mão), cartão ou
-> boleto. Pagou, o plugin entrega na hora rodando os comandos que você cadastrou no painel da
+> boleto. Aprovado o pagamento (Pix e cartão na hora), o plugin entrega rodando os comandos que você cadastrou no painel da
 > [Rivoo](https://rivoo.gg), e o dinheiro cai direto na sua conta.
 >
 > **Instalar:** instale, reinicie e copie o código de 8 letras que aparece no console (ou no chat, se você for OP).
@@ -41,6 +41,6 @@ primeira execução manual (passo 5) é o teste; se falhar, o log do Actions mos
 > ---
 >
 > Players type `/comprar`, pick a package and pay with Pix (a QR code shown on an in-game map), card or boleto.
-> Once paid, the plugin delivers instantly by running the commands you set up in the [Rivoo](https://rivoo.gg)
+> Once the payment clears (Pix and card instantly), the plugin delivers by running the commands you set up in the [Rivoo](https://rivoo.gg)
 > dashboard, and the money goes straight to your account.
 > Install, restart, and paste the 8-letter code from the console into the dashboard.
