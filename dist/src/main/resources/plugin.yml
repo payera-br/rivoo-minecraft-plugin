@@ -4,10 +4,10 @@ version: '${version}'
 main: dev.rivoo.minecraft.bukkit.RivooBootstrap
 # 1.13: o menor que tira o servidor do modo de materiais antigos; 1.8 a 1.12 ignoram.
 api-version: '1.13'
-description: Venda de itens via Pix com a Rivoo
+description: Venda VIP, ranks e kits no seu servidor com a Rivoo
 commands:
   comprar:
-    description: Compra um produto via Pix
+    description: Compra um produto da loja
     usage: /comprar <sku> | /comprar presentear <nick> [sku]
   rivoo:
     description: Comandos de administração da Rivoo

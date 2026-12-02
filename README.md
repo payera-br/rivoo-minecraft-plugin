@@ -1,9 +1,9 @@
 # Rivoo para Minecraft
 
 Plugin para servidores de **Minecraft** (Spigot, Paper, Purpur, Folia, do 1.8.8 ao mais novo) e proxies
-(**Velocity**, **BungeeCord**) que vende VIP, ranks e kits por **Pix** com a [Rivoo](https://rivoo.gg).
-O jogador digita `/comprar`, recebe o QR do Pix num mapa na mão e, assim que paga, o plugin entrega executando
-os comandos que você cadastrou no painel. Sem loja externa.
+(**Velocity**, **BungeeCord**) que vende VIP, ranks e kits dentro do jogo com a [Rivoo](https://rivoo.gg).
+O jogador digita `/comprar`, paga com Pix (QR num mapa na mão), cartão ou boleto, e o plugin entrega assim que o
+pagamento é aprovado (Pix e cartão na hora), executando os comandos que você cadastrou no painel. O dinheiro cai direto na sua conta.
 
 ## Instalação
 
